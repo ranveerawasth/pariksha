@@ -1,0 +1,6 @@
+{
+  "name": "pariksha-web",
+  "private": true,
+  "type": "module",
+  "description": "Pariksha prototype website (static pages + a Vercel Function that proxies to n8n)."
+}

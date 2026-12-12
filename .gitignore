@@ -1,0 +1,15 @@
+# Vercel project link and local env (project IDs / secrets)
+.vercel/
+.env
+.env.*
+
+# Uploaded textbook text and indexing status. NCERT content belongs to NCERT;
+# the library is rebuilt locally from your own uploads.
+rag-library/docs/*
+rag-library/status/*
+!rag-library/docs/.gitkeep
+!rag-library/status/.gitkeep
+
+node_modules/
+*.sqlite
+__pycache__/

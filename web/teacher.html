@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pariksha — new paper</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="assets/pariksha.css">
+</head>
+<body class="teacher">
+
+<header class="app-header">
+  <div class="wrap-app header-row">
+    <a class="brand" href="index.html" aria-label="Pariksha home">
+      <span class="brand-mark" aria-hidden="true">प</span>
+      <span class="brand-name">PARIKSHA</span>
+    </a>
+    <nav class="app-nav" aria-label="Teacher">
+      <a class="nav-tab" href="teacher.html" aria-current="page">New paper</a>
+      <a class="nav-tab" href="papers.html">My papers</a>
+      <a class="nav-tab" href="upload.html">Upload PDF</a>
+    </nav>
+    <div class="header-tools">
+      <span class="status-pill is-wait"><span class="dot" aria-hidden="true"></span><span class="status-text">CHECKING…</span></span>
+      <span class="role-tag">TEACHER</span>
+      <a class="role-switch" href="student.html">STUDENT VIEW →</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap-app app-main">
+  <h1 class="page-title">New paper</h1>
+
+  <div class="split" style="margin-top: 32px">
+    <!-- LEFT: request + form -->
+    <div class="side">
+      <section class="card">
+        <h2 class="card-head"><label for="req">Describe your paper</label><span class="label" style="font-weight: 500">ENGLISH OR हिन्दी</span></h2>
+        <div class="card-body" style="gap: 16px">
+          <textarea id="req" class="textarea" rows="3" placeholder="e.g. 80 marks class 10 science on electricity and acids, medium level, CBSE pattern"></textarea>
+          <div class="row" style="gap: 12px">
+            <button id="understand-btn" class="btn btn-sm btn-dark" type="button">Read my request</button>
+            <span class="small muted">Laya classifies it, then the form fills itself.</span>
+          </div>
+          <div id="understood" class="notice green" hidden>
+            <div class="row-between"><span class="label">UNDERSTOOD AS</span><span id="classifier-line" class="intent-tag"></span></div>
+            <div id="understood-chips" class="row" style="font-weight: 700; font-size: 14px"></div>
+            <p id="understood-msg" class="small" hidden></p>
+            <a href="#form" class="small" style="font-weight: 500">Not right? Change it in the form below</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="form" class="card">
+        <h2 class="card-head">Paper settings</h2>
+        <div class="card-body" style="gap: 24px">
+          <fieldset class="field" style="border: 0; margin: 0; padding: 0">
+            <legend class="label" style="padding: 0; margin-bottom: 8px">CLASS</legend>
+            <div class="seg" id="class-seg">
+              <button type="button" data-value="9" aria-pressed="false">Class 9</button>
+              <button type="button" data-value="10" aria-pressed="true">Class 10</button>
+            </div>
+          </fieldset>
+
+          <div class="field">
+            <label class="label" for="subject">SUBJECT</label>
+            <select id="subject" class="select">
+              <option value="Science">Science</option>
+              <option value="Mathematics">Mathematics</option>
+              <option value="Social Science">Social Science</option>
+              <option value="English">English</option>
+              <option value="Hindi">हिन्दी (Course A)</option>
+            </select>
+          </div>
+
+          <fieldset class="field" style="border: 0; margin: 0; padding: 0">
+            <legend id="chapters-legend" class="label" style="padding: 0; margin-bottom: 10px">CHAPTERS · 0 SELECTED</legend>
+            <div id="chapters" class="row"></div>
+            <p class="small muted" style="margin-top: 10px"><span class="mono" style="font-weight: 600">■</span> = chapter PDF is in your library</p>
+          </fieldset>
+
+          <div class="field">
+            <label class="label" for="topics">FOCUS TOPICS · OPTIONAL</label>
+            <input id="topics" class="input" type="text" placeholder="e.g. Ohm's law, resistors in parallel">
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+            <div class="field">
+              <label class="label" for="marks">TOTAL MARKS</label>
+              <input id="marks" class="input bold" type="number" min="10" max="100" step="1" value="80">
+            </div>
+            <div class="field">
+              <label class="label" for="time">TIME</label>
+              <select id="time" class="select">
+                <option>3 hours</option>
+                <option>2 hours</option>
+                <option>1.5 hours</option>
+                <option>1 hour</option>
+                <option>40 minutes</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="label" id="mix-label">DIFFICULTY MIX</span>
+            <div class="seg" id="mix-seg" role="group" aria-labelledby="mix-label">
+              <button type="button" data-value="easy" aria-pressed="false">Easy-heavy</button>
+              <button type="button" data-value="medium" aria-pressed="true">Balanced</button>
+              <button type="button" data-value="hard" aria-pressed="false">Challenging</button>
+            </div>
+            <div class="mix-bar" id="mix-bar" aria-hidden="true">
+              <div class="mix-easy" style="flex: 30 1 0">Easy 30%</div>
+              <div class="mix-medium" style="flex: 50 1 0">Medium 50%</div>
+              <div class="mix-hard" style="flex: 20 1 0">Hard 20%</div>
+            </div>
+          </div>
+
+          <div class="stack-sm" style="gap: 12px">
+            <label class="check"><input id="opt-pattern" type="checkbox" checked> Follow the CBSE board section pattern</label>
+            <label class="check"><input id="opt-case" type="checkbox" checked> Include case-based questions</label>
+            <label class="check"><input id="opt-research" type="checkbox" checked> Check the latest board pattern online (slower)</label>
+            <label class="check"><input id="opt-recent" type="checkbox"> Skip questions I used in the last 30 days</label>
+          </div>
+
+          <div class="field">
+            <label class="label" for="title">PAPER TITLE · OPTIONAL</label>
+            <input id="title" class="input" type="text" placeholder="e.g. Unit test — Acids &amp; Electricity">
+          </div>
+
+          <button id="generate-btn" class="btn btn-dark btn-xl" type="button">
+            Generate paper
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="square" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+          </button>
+          <p id="library-note" class="notice cream small" hidden></p>
+        </div>
+      </section>
+    </div>
+
+    <!-- RIGHT: progress + preview -->
+    <div class="main">
+      <section id="progress" class="progress-card" aria-live="polite" hidden>
+        <div class="status-col">
+          <div class="row" style="align-items: baseline; gap: 14px">
+            <span id="progress-title" class="progress-title">Writing your paper…</span>
+            <span id="progress-time" class="tag dark" style="font-size: 14px">0 s</span>
+          </div>
+          <div id="progress-bar" class="busy-bar"></div>
+          <ol id="progress-steps" class="steps"></ol>
+        </div>
+        <div id="downloads" class="dl-col" hidden>
+          <button id="dl-paper" class="btn btn-dark on-accent" type="button"></button>
+          <button id="dl-key" class="btn" type="button"></button>
+          <button id="dl-print" class="btn btn-sm" type="button">Print instead</button>
+        </div>
+      </section>
+
+      <div id="paper-warning" class="notice orange" hidden></div>
+
+      <section id="empty" class="card" style="padding: 28px; display: flex; flex-direction: column; gap: 14px">
+        <span class="label">PREVIEW</span>
+        <p class="display" style="font-size: 26px; line-height: 1.15">Your paper shows up here, question by question.</p>
+        <p>Each question carries its difficulty, the chapter and page it came from, and a Regenerate button. Upload chapter PDFs first for questions written straight from the book.</p>
+        <div class="row"><a class="btn btn-sm btn-accent" href="upload.html">Upload chapter PDFs</a><a class="btn btn-sm" href="papers.html">Open a saved paper</a></div>
+      </section>
+
+      <article id="paper" class="paper" hidden></article>
+    </div>
+  </div>
+</main>
+
+<script type="module" src="assets/teacher.js"></script>
+</body>
+</html>

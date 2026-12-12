@@ -1,0 +1,1887 @@
+{
+  "id": "PrkPdfLibrary001",
+  "name": "Pariksha · PDF library → RAG",
+  "versionId": "2905b13c-2cb8-4d82-a9c8-04d602b50b01",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Where the library lives\nFolder: env var `PARIKSHA_LIB_DIR` (start-pariksha.ps1 sets it to `pariksha/rag-library`)\nRecords: `docs/*.json` (page text)\nStatus: `status/*.json`\nVectors: Simple Vector Store `pariksha_textbooks` (in memory, rebuilt by **On n8n start**)\nEmbeddings: Gemini `models/gemini-embedding-001`, 1200-char chunks, 15 pages per batch",
+        "height": 200,
+        "width": 720,
+        "color": 5
+      },
+      "id": "6d0567c0-c4ef-4f49-afc6-ae286b6eadc6",
+      "name": "Note · storage",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pariksha/upload",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "0ac314e8-1cbe-4217-a6ae-a0aef1e16335",
+      "name": "Upload webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -560,
+        0
+      ],
+      "webhookId": "8f303a21-1354-4398-acb3-a8b8a134ea5b"
+    },
+    {
+      "parameters": {
+        "jsCode": "const CATALOG = {\"9\":{\"Science\":[[1,\"Matter in Our Surroundings\",null],[2,\"Is Matter Around Us Pure?\",null],[3,\"Atoms and Molecules\",null],[4,\"Structure of the Atom\",null],[5,\"The Fundamental Unit of Life\",null],[6,\"Tissues\",null],[7,\"Motion\",null],[8,\"Force and Laws of Motion\",null],[9,\"Gravitation\",null],[10,\"Work and Energy\",null],[11,\"Sound\",null],[12,\"Improvement in Food Resources\",null]],\"Mathematics\":[[1,\"Number Systems\",null],[2,\"Polynomials\",null],[3,\"Coordinate Geometry\",null],[4,\"Linear Equations in Two Variables\",null],[5,\"Introduction to Euclid's Geometry\",null],[6,\"Lines and Angles\",null],[7,\"Triangles\",null],[8,\"Quadrilaterals\",null],[9,\"Circles\",null],[10,\"Heron's Formula\",null],[11,\"Surface Areas and Volumes\",null],[12,\"Statistics\",null]],\"Social Science\":[[1,\"The French Revolution\",\"History\"],[2,\"Socialism in Europe and the Russian Revolution\",\"History\"],[3,\"Nazism and the Rise of Hitler\",\"History\"],[4,\"Forest Society and Colonialism\",\"History\"],[5,\"Pastoralists in the Modern World\",\"History\"],[1,\"India – Size and Location\",\"Geography\"],[2,\"Physical Features of India\",\"Geography\"],[3,\"Drainage\",\"Geography\"],[4,\"Climate\",\"Geography\"],[5,\"Natural Vegetation and Wildlife\",\"Geography\"],[6,\"Population\",\"Geography\"],[1,\"What is Democracy? Why Democracy?\",\"Political Science\"],[2,\"Constitutional Design\",\"Political Science\"],[3,\"Electoral Politics\",\"Political Science\"],[4,\"Working of Institutions\",\"Political Science\"],[5,\"Democratic Rights\",\"Political Science\"],[1,\"The Story of Village Palampur\",\"Economics\"],[2,\"People as Resource\",\"Economics\"],[3,\"Poverty as a Challenge\",\"Economics\"],[4,\"Food Security in India\",\"Economics\"]],\"English\":[[1,\"Reading comprehension\",null],[2,\"Writing skills\",null],[3,\"Grammar\",null],[4,\"Beehive (prose and poems)\",null],[5,\"Moments\",null]],\"Hindi\":[[1,\"अपठित गद्यांश\",null],[2,\"व्याकरण\",null],[3,\"रचना\",null],[4,\"क्षितिज भाग 1\",null],[5,\"कृतिका भाग 1\",null]]},\"10\":{\"Science\":[[1,\"Chemical Reactions and Equations\",null],[2,\"Acids, Bases and Salts\",null],[3,\"Metals and Non-metals\",null],[4,\"Carbon and its Compounds\",null],[5,\"Life Processes\",null],[6,\"Control and Coordination\",null],[7,\"How do Organisms Reproduce?\",null],[8,\"Heredity\",null],[9,\"Light – Reflection and Refraction\",null],[10,\"The Human Eye and the Colourful World\",null],[11,\"Electricity\",null],[12,\"Magnetic Effects of Electric Current\",null],[13,\"Our Environment\",null]],\"Mathematics\":[[1,\"Real Numbers\",null],[2,\"Polynomials\",null],[3,\"Pair of Linear Equations in Two Variables\",null],[4,\"Quadratic Equations\",null],[5,\"Arithmetic Progressions\",null],[6,\"Triangles\",null],[7,\"Coordinate Geometry\",null],[8,\"Introduction to Trigonometry\",null],[9,\"Some Applications of Trigonometry\",null],[10,\"Circles\",null],[11,\"Areas Related to Circles\",null],[12,\"Surface Areas and Volumes\",null],[13,\"Statistics\",null],[14,\"Probability\",null]],\"Social Science\":[[1,\"The Rise of Nationalism in Europe\",\"History\"],[2,\"Nationalism in India\",\"History\"],[3,\"The Making of a Global World\",\"History\"],[4,\"The Age of Industrialisation\",\"History\"],[5,\"Print Culture and the Modern World\",\"History\"],[1,\"Resources and Development\",\"Geography\"],[2,\"Forest and Wildlife Resources\",\"Geography\"],[3,\"Water Resources\",\"Geography\"],[4,\"Agriculture\",\"Geography\"],[5,\"Minerals and Energy Resources\",\"Geography\"],[6,\"Manufacturing Industries\",\"Geography\"],[7,\"Lifelines of National Economy\",\"Geography\"],[1,\"Power Sharing\",\"Political Science\"],[2,\"Federalism\",\"Political Science\"],[3,\"Gender, Religion and Caste\",\"Political Science\"],[4,\"Political Parties\",\"Political Science\"],[5,\"Outcomes of Democracy\",\"Political Science\"],[1,\"Development\",\"Economics\"],[2,\"Sectors of the Indian Economy\",\"Economics\"],[3,\"Money and Credit\",\"Economics\"],[4,\"Globalisation and the Indian Economy\",\"Economics\"],[5,\"Consumer Rights\",\"Economics\"]],\"English\":[[1,\"Reading comprehension\",null],[2,\"Writing skills\",null],[3,\"Grammar\",null],[4,\"First Flight (prose and poems)\",null],[5,\"Footprints without Feet\",null]],\"Hindi\":[[1,\"अपठित गद्यांश\",null],[2,\"व्याकरण\",null],[3,\"रचना\",null],[4,\"क्षितिज भाग 2\",null],[5,\"कृतिका भाग 2\",null]]}};\nconst SUBJECTS = ['Science', 'Mathematics', 'Social Science', 'English', 'Hindi'];\nfunction cleanText(t) {\n  return String(t || '').replace(/\\u0000/g, '').replace(/[ \\t]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 12000);\n}\nfunction slug(s) {\n  return String(s || '').toLowerCase().replace(/\\.pdf$/i, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'doc';\n}\nfunction hash(s) {\n  let h = 2166136261;\n  for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }\n  return (h >>> 0).toString(36);\n}\nfunction guessFromName(name) {\n  const m = String(name || '').toLowerCase().match(/^([ij])(esc|emh|ess|eff|efp|ebe|emo|hks|hkr)(\\d)(\\d\\d)?/);\n  if (!m) return {};\n  const SUB = { esc: 'Science', emh: 'Mathematics', ess: 'Social Science', eff: 'English', efp: 'English', ebe: 'English', emo: 'English', hks: 'Hindi', hkr: 'Hindi' };\n  const SST = { 1: 'Geography', 2: 'Economics', 3: 'History', 4: 'Political Science' };\n  return { class: m[1] === 'j' ? 10 : 9, subject: SUB[m[2]], chapter_no: m[4] ? Number(m[4]) : null, book: m[2] === 'ess' ? SST[m[3]] : null };\n}\nfunction detectPageOffset(pages) {\n  // Same vote as the website: printed page number of PDF page 1, minus 1.\n  const votes = new Map();\n  for (const p of pages) {\n    const lines = String(p.text || '').split('\\n').map((l) => l.trim()).filter(Boolean);\n    for (const line of lines.slice(0, 2).concat(lines.slice(-2))) {\n      const m = line.match(/^(\\d{1,3})$/) || line.match(/^(\\d{1,3})\\s+[A-Za-z\\u0900-\\u097f]/) || line.match(/[A-Za-z\\u0900-\\u097f]\\s+(\\d{1,3})$/);\n      if (!m) continue;\n      const k = Number(m[1]) - p.page;\n      if (k >= 0 && k < 700) votes.set(k, (votes.get(k) || 0) + 1);\n    }\n  }\n  let best = 0;\n  let bestVotes = 0;\n  for (const [k, v] of votes) if (v > bestVotes) { best = k; bestVotes = v; }\n  return bestVotes >= Math.max(2, Math.ceil(pages.length * 0.4)) ? best : 0;\n}\nfunction chapterName(cls, subject, no, book) {\n  const list = (CATALOG[String(cls)] || {})[subject] || [];\n  const hit = list.find((c) => c[0] === Number(no) && (!book || !c[2] || c[2] === book));\n  return hit ? hit[1] : null;\n}\nfunction makeRecord(d, pages, source) {\n  const cls = Number(d.class) === 9 ? 9 : (Number(d.class) === 10 ? 10 : null);\n  const subject = SUBJECTS.includes(d.subject) ? d.subject : null;\n  const filename = String(d.filename || 'upload.pdf').slice(0, 120);\n  const chapter_no = Number(d.chapter_no) || null;\n  const book = d.book ? String(d.book).slice(0, 40) : null;\n  const doc_id = slug(filename) + '-' + hash([filename, cls, subject, chapter_no, book || ''].join('|'));\n  let error = null;\n  if (!pages.length) error = 'No selectable text found in this PDF. Scanned PDFs need OCR before they can be searched.';\n  else if (!cls || !subject) error = 'Class and subject are required.';\n  return {\n    doc_id, filename, title: String(d.title || filename.replace(/\\.pdf$/i, '')).slice(0, 120), class: cls, subject, chapter_no,\n    chapter_name: String(d.chapter_name || '').slice(0, 100) || chapterName(cls, subject, chapter_no, book), book,\n    book_type: d.book_type === 'other' ? 'other' : 'ncert', num_pages: Number(d.num_pages) || pages.length, pages,\n    chars: pages.reduce((n, p) => n + p.text.length, 0), uploaded_at: new Date().toISOString(), source, error,\n  };\n}\n\nconst b = $input.first().json.body || {};\nconst d = b.doc || {};\nconst pages = (Array.isArray(b.pages) ? b.pages : []).slice(0, 800)\n  .map((p, i) => ({ page: Number(p.page) || i + 1, pdf_page: Number(p.pdf_page) || i + 1, text: cleanText(p.text) }))\n  .filter((p) => p.text.length >= 30);\nreturn [{ json: makeRecord(d, pages, 'website') }];\n"
+      },
+      "id": "3d35e4a8-a733-4b5e-ad5d-469d975b09d8",
+      "name": "Build record (website)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Pariksha · add textbook PDFs",
+        "formDescription": "Upload NCERT chapter PDFs (or your own notes). They become searchable for papers, doubts and practice.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "PDF files",
+              "fieldType": "file",
+              "multipleFiles": true,
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Class",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "10"
+                  },
+                  {
+                    "option": "9"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Subject",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Science"
+                  },
+                  {
+                    "option": "Mathematics"
+                  },
+                  {
+                    "option": "Social Science"
+                  },
+                  {
+                    "option": "English"
+                  },
+                  {
+                    "option": "Hindi"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Chapter number",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Chapter name",
+              "fieldType": "text",
+              "placeholder": "e.g. Electricity"
+            },
+            {
+              "fieldLabel": "Book",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "NCERT textbook"
+                  },
+                  {
+                    "option": "Other (not NCERT)"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "path": "pariksha-upload",
+          "appendAttribution": false,
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Got it! Your PDFs are being indexed and will be searchable in about a minute."
+            }
+          }
+        }
+      },
+      "id": "f905784c-03de-4b40-a7c2-b598043721cb",
+      "name": "Upload form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        -800,
+        220
+      ],
+      "webhookId": "e00370eb-26f3-4b09-aa4e-87951b4f6324"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  const form = { ...item.json };\n  for (const [key, bin] of Object.entries(item.binary || {})) {\n    const name = bin.fileName || `${key}.pdf`;\n    if (!/pdf/i.test(bin.mimeType || '') && !/\\.pdf$/i.test(name)) continue;\n    out.push({ json: { form, fileName: name }, binary: { data: bin } });\n  }\n}\nreturn out;\n"
+      },
+      "id": "19239442-3eb5-4242-ab79-f29846d74d6c",
+      "name": "Split uploaded files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "options": {
+          "joinPages": false
+        }
+      },
+      "id": "c315cd6b-cda3-4a45-ac1e-e74af544ecd6",
+      "name": "Read PDF text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -320,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const CATALOG = {\"9\":{\"Science\":[[1,\"Matter in Our Surroundings\",null],[2,\"Is Matter Around Us Pure?\",null],[3,\"Atoms and Molecules\",null],[4,\"Structure of the Atom\",null],[5,\"The Fundamental Unit of Life\",null],[6,\"Tissues\",null],[7,\"Motion\",null],[8,\"Force and Laws of Motion\",null],[9,\"Gravitation\",null],[10,\"Work and Energy\",null],[11,\"Sound\",null],[12,\"Improvement in Food Resources\",null]],\"Mathematics\":[[1,\"Number Systems\",null],[2,\"Polynomials\",null],[3,\"Coordinate Geometry\",null],[4,\"Linear Equations in Two Variables\",null],[5,\"Introduction to Euclid's Geometry\",null],[6,\"Lines and Angles\",null],[7,\"Triangles\",null],[8,\"Quadrilaterals\",null],[9,\"Circles\",null],[10,\"Heron's Formula\",null],[11,\"Surface Areas and Volumes\",null],[12,\"Statistics\",null]],\"Social Science\":[[1,\"The French Revolution\",\"History\"],[2,\"Socialism in Europe and the Russian Revolution\",\"History\"],[3,\"Nazism and the Rise of Hitler\",\"History\"],[4,\"Forest Society and Colonialism\",\"History\"],[5,\"Pastoralists in the Modern World\",\"History\"],[1,\"India – Size and Location\",\"Geography\"],[2,\"Physical Features of India\",\"Geography\"],[3,\"Drainage\",\"Geography\"],[4,\"Climate\",\"Geography\"],[5,\"Natural Vegetation and Wildlife\",\"Geography\"],[6,\"Population\",\"Geography\"],[1,\"What is Democracy? Why Democracy?\",\"Political Science\"],[2,\"Constitutional Design\",\"Political Science\"],[3,\"Electoral Politics\",\"Political Science\"],[4,\"Working of Institutions\",\"Political Science\"],[5,\"Democratic Rights\",\"Political Science\"],[1,\"The Story of Village Palampur\",\"Economics\"],[2,\"People as Resource\",\"Economics\"],[3,\"Poverty as a Challenge\",\"Economics\"],[4,\"Food Security in India\",\"Economics\"]],\"English\":[[1,\"Reading comprehension\",null],[2,\"Writing skills\",null],[3,\"Grammar\",null],[4,\"Beehive (prose and poems)\",null],[5,\"Moments\",null]],\"Hindi\":[[1,\"अपठित गद्यांश\",null],[2,\"व्याकरण\",null],[3,\"रचना\",null],[4,\"क्षितिज भाग 1\",null],[5,\"कृतिका भाग 1\",null]]},\"10\":{\"Science\":[[1,\"Chemical Reactions and Equations\",null],[2,\"Acids, Bases and Salts\",null],[3,\"Metals and Non-metals\",null],[4,\"Carbon and its Compounds\",null],[5,\"Life Processes\",null],[6,\"Control and Coordination\",null],[7,\"How do Organisms Reproduce?\",null],[8,\"Heredity\",null],[9,\"Light – Reflection and Refraction\",null],[10,\"The Human Eye and the Colourful World\",null],[11,\"Electricity\",null],[12,\"Magnetic Effects of Electric Current\",null],[13,\"Our Environment\",null]],\"Mathematics\":[[1,\"Real Numbers\",null],[2,\"Polynomials\",null],[3,\"Pair of Linear Equations in Two Variables\",null],[4,\"Quadratic Equations\",null],[5,\"Arithmetic Progressions\",null],[6,\"Triangles\",null],[7,\"Coordinate Geometry\",null],[8,\"Introduction to Trigonometry\",null],[9,\"Some Applications of Trigonometry\",null],[10,\"Circles\",null],[11,\"Areas Related to Circles\",null],[12,\"Surface Areas and Volumes\",null],[13,\"Statistics\",null],[14,\"Probability\",null]],\"Social Science\":[[1,\"The Rise of Nationalism in Europe\",\"History\"],[2,\"Nationalism in India\",\"History\"],[3,\"The Making of a Global World\",\"History\"],[4,\"The Age of Industrialisation\",\"History\"],[5,\"Print Culture and the Modern World\",\"History\"],[1,\"Resources and Development\",\"Geography\"],[2,\"Forest and Wildlife Resources\",\"Geography\"],[3,\"Water Resources\",\"Geography\"],[4,\"Agriculture\",\"Geography\"],[5,\"Minerals and Energy Resources\",\"Geography\"],[6,\"Manufacturing Industries\",\"Geography\"],[7,\"Lifelines of National Economy\",\"Geography\"],[1,\"Power Sharing\",\"Political Science\"],[2,\"Federalism\",\"Political Science\"],[3,\"Gender, Religion and Caste\",\"Political Science\"],[4,\"Political Parties\",\"Political Science\"],[5,\"Outcomes of Democracy\",\"Political Science\"],[1,\"Development\",\"Economics\"],[2,\"Sectors of the Indian Economy\",\"Economics\"],[3,\"Money and Credit\",\"Economics\"],[4,\"Globalisation and the Indian Economy\",\"Economics\"],[5,\"Consumer Rights\",\"Economics\"]],\"English\":[[1,\"Reading comprehension\",null],[2,\"Writing skills\",null],[3,\"Grammar\",null],[4,\"First Flight (prose and poems)\",null],[5,\"Footprints without Feet\",null]],\"Hindi\":[[1,\"अपठित गद्यांश\",null],[2,\"व्याकरण\",null],[3,\"रचना\",null],[4,\"क्षितिज भाग 2\",null],[5,\"कृतिका भाग 2\",null]]}};\nconst SUBJECTS = ['Science', 'Mathematics', 'Social Science', 'English', 'Hindi'];\nfunction cleanText(t) {\n  return String(t || '').replace(/\\u0000/g, '').replace(/[ \\t]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 12000);\n}\nfunction slug(s) {\n  return String(s || '').toLowerCase().replace(/\\.pdf$/i, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'doc';\n}\nfunction hash(s) {\n  let h = 2166136261;\n  for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }\n  return (h >>> 0).toString(36);\n}\nfunction guessFromName(name) {\n  const m = String(name || '').toLowerCase().match(/^([ij])(esc|emh|ess|eff|efp|ebe|emo|hks|hkr)(\\d)(\\d\\d)?/);\n  if (!m) return {};\n  const SUB = { esc: 'Science', emh: 'Mathematics', ess: 'Social Science', eff: 'English', efp: 'English', ebe: 'English', emo: 'English', hks: 'Hindi', hkr: 'Hindi' };\n  const SST = { 1: 'Geography', 2: 'Economics', 3: 'History', 4: 'Political Science' };\n  return { class: m[1] === 'j' ? 10 : 9, subject: SUB[m[2]], chapter_no: m[4] ? Number(m[4]) : null, book: m[2] === 'ess' ? SST[m[3]] : null };\n}\nfunction detectPageOffset(pages) {\n  // Same vote as the website: printed page number of PDF page 1, minus 1.\n  const votes = new Map();\n  for (const p of pages) {\n    const lines = String(p.text || '').split('\\n').map((l) => l.trim()).filter(Boolean);\n    for (const line of lines.slice(0, 2).concat(lines.slice(-2))) {\n      const m = line.match(/^(\\d{1,3})$/) || line.match(/^(\\d{1,3})\\s+[A-Za-z\\u0900-\\u097f]/) || line.match(/[A-Za-z\\u0900-\\u097f]\\s+(\\d{1,3})$/);\n      if (!m) continue;\n      const k = Number(m[1]) - p.page;\n      if (k >= 0 && k < 700) votes.set(k, (votes.get(k) || 0) + 1);\n    }\n  }\n  let best = 0;\n  let bestVotes = 0;\n  for (const [k, v] of votes) if (v > bestVotes) { best = k; bestVotes = v; }\n  return bestVotes >= Math.max(2, Math.ceil(pages.length * 0.4)) ? best : 0;\n}\nfunction chapterName(cls, subject, no, book) {\n  const list = (CATALOG[String(cls)] || {})[subject] || [];\n  const hit = list.find((c) => c[0] === Number(no) && (!book || !c[2] || c[2] === book));\n  return hit ? hit[1] : null;\n}\nfunction makeRecord(d, pages, source) {\n  const cls = Number(d.class) === 9 ? 9 : (Number(d.class) === 10 ? 10 : null);\n  const subject = SUBJECTS.includes(d.subject) ? d.subject : null;\n  const filename = String(d.filename || 'upload.pdf').slice(0, 120);\n  const chapter_no = Number(d.chapter_no) || null;\n  const book = d.book ? String(d.book).slice(0, 40) : null;\n  const doc_id = slug(filename) + '-' + hash([filename, cls, subject, chapter_no, book || ''].join('|'));\n  let error = null;\n  if (!pages.length) error = 'No selectable text found in this PDF. Scanned PDFs need OCR before they can be searched.';\n  else if (!cls || !subject) error = 'Class and subject are required.';\n  return {\n    doc_id, filename, title: String(d.title || filename.replace(/\\.pdf$/i, '')).slice(0, 120), class: cls, subject, chapter_no,\n    chapter_name: String(d.chapter_name || '').slice(0, 100) || chapterName(cls, subject, chapter_no, book), book,\n    book_type: d.book_type === 'other' ? 'other' : 'ncert', num_pages: Number(d.num_pages) || pages.length, pages,\n    chars: pages.reduce((n, p) => n + p.text.length, 0), uploaded_at: new Date().toISOString(), source, error,\n  };\n}\n\nconst split = $('Split uploaded files').all();\nconst many = split.length > 1;\nreturn $input.all().map((item, i) => {\n  const src = item.json.form ? item.json : ((split[i] || {}).json || {});\n  const f = src.form || {};\n  const texts = Array.isArray(item.json.text) ? item.json.text : [String(item.json.text || '')];\n  const raw = texts.map((t, k) => ({ page: k + 1, text: String(t || '') }));\n  const offset = detectPageOffset(raw);\n  const pages = raw.map((p) => ({ page: p.page + offset, pdf_page: p.page, text: cleanText(p.text) })).filter((p) => p.text.length >= 30);\n  const guess = guessFromName(src.fileName);\n  const d = {\n    filename: src.fileName,\n    class: Number(f.Class) || guess.class,\n    subject: f.Subject || guess.subject,\n    chapter_no: guess.chapter_no || (many ? null : Number(f['Chapter number']) || null),\n    chapter_name: many ? '' : String(f['Chapter name'] || ''),\n    book: guess.book || null,\n    book_type: /other/i.test(String(f.Book || '')) ? 'other' : 'ncert',\n    num_pages: item.json.numpages,\n  };\n  return { json: makeRecord(d, pages, 'n8n form') };\n});\n"
+      },
+      "id": "f63e5e38-9bd1-46c7-a6ea-710d1162f694",
+      "name": "Build record (form)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -100,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0f36bee3-5658-4c26-a1ec-18d24bf9475f",
+              "leftValue": "={{ !$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "51898f5f-d728-4c16-a299-3c9f68643a3e",
+      "name": "Has text?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        140,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nreturn [{ json: { ok: false, error: r.error, doc_id: r.doc_id } }];\n"
+      },
+      "id": "857466d4-4954-46c5-adc3-2072506ee4b2",
+      "name": "Upload error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "78fc038a-37ad-4809-a116-46ea7bb95a7a",
+              "leftValue": "={{ $('Upload webhook').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "b7f23537-ceb0-4d36-a72c-f8299b56d01e",
+      "name": "From website? (error)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "dc4dc0f9-5d0d-4a5b-abc5-27dedb8d3801",
+      "name": "Respond · upload error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        820,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ $json.doc_id }}.json"
+        }
+      },
+      "id": "89e66c1e-4c73-4e06-a3b0-43c889d2d550",
+      "name": "Record → file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        380,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $env.PARIKSHA_LIB_DIR }}/docs/{{ $binary.data.fileName }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "e4ad5364-f3b5-415d-a596-2ce9b01d089e",
+      "name": "Save record",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        600,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.PARIKSHA_LIB_DIR }}/status/*.json",
+        "options": {}
+      },
+      "id": "9e98d8cd-b03d-47cb-ada9-0fbceb8af076",
+      "name": "Load statuses",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        820,
+        100
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "status",
+        "options": {}
+      },
+      "id": "cab17f33-1e87-4ea9-a459-d2f037cd8ff7",
+      "name": "Parse statuses",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const records = $('Has text?').all();\nconst existing = new Set($input.all().map((i) => i.json.status).filter((s) => s && s.doc_id && s.status !== 'deleted').map((s) => s.doc_id));\nconst rebuild = records.some((r) => existing.has(r.json.doc_id));\nconst now = new Date().toISOString();\nreturn records.map((r) => ({ json: { doc_id: r.json.doc_id, status: 'indexing', updated: now, pages: r.json.pages.length, rebuild } }));\n"
+      },
+      "id": "bef21c93-c07e-4623-ad11-1f8483f1679e",
+      "name": "Plan indexing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ $json.doc_id }}.json"
+        }
+      },
+      "id": "8ec81e32-de9a-4134-a93c-32d839855a80",
+      "name": "Status → file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $env.PARIKSHA_LIB_DIR }}/status/{{ $binary.data.fileName }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "0bf78599-f216-461b-a6c3-3c8719fbe153",
+      "name": "Save status",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $('Plan indexing').all().map((i) => i.json);\nreturn [{ json: { ok: true, status: 'indexing', rebuild: items.some((i) => i.rebuild), docs: items.map((i) => ({ doc_id: i.doc_id, pages: i.pages, status: 'indexing' })) } }];\n"
+      },
+      "id": "10a58aa5-c81e-4e8d-abc8-9b39f258b329",
+      "name": "Accepted response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a65d7f4c-3144-4da3-a261-ad7b6a07c74f",
+              "leftValue": "={{ $('Upload webhook').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c3ade583-dfa2-4ea3-a5bd-9fb461ed61d7",
+      "name": "From website?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2140,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "a77697e2-7b5f-407e-a80d-2889253a1de1",
+      "name": "Respond · accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5c19a1cb-7553-49eb-ad1a-f4b934475384",
+              "leftValue": "={{ $('Plan indexing').first().json.rebuild === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e2bbc326-85fb-4891-ad99-9fe68705d653",
+      "name": "Rebuild needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2580,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function toPageItems(records, clearFirst) {\n  const items = [];\n  for (const r of records) {\n    const chapter = [r.chapter_no ? 'Ch ' + r.chapter_no : '', r.chapter_name || ''].filter(Boolean).join(' ');\n    for (const p of r.pages || []) {\n      items.push({ json: {\n        text: r.subject + ' · Class ' + r.class + (chapter ? ' · ' + chapter : '') + ' · page ' + p.page + '\\n' + p.text,\n        doc_id: r.doc_id, filename: r.filename, title: r.title, class: r.class, subject: r.subject, chapter_no: r.chapter_no,\n        chapter_name: r.chapter_name, book: r.book, book_type: r.book_type, page: p.page, clear_first: clearFirst,\n      } });\n    }\n  }\n  return items;\n}\n\nreturn toPageItems($('Has text?').all().map((i) => i.json), false);\n"
+      },
+      "id": "a715aee3-e29c-4ec5-afb9-ca266b2d17da",
+      "name": "Upload → page items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2820,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "events": [
+          "init"
+        ]
+      },
+      "id": "afdcb24a-d703-4d32-acdf-5fb2be211b5b",
+      "name": "On n8n start",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        -800,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pariksha/reindex",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "150bf467-0f39-497c-acb6-cb23e52e3878",
+      "name": "Reindex webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -800,
+        820
+      ],
+      "webhookId": "083975c3-be60-4814-aa01-85b93999eaa7"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: true, status: 'reindexing' } }];\n"
+      },
+      "id": "8ec76ddc-f1b5-4028-a7b5-ae79bffebad0",
+      "name": "Reindex accepted",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        820
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "72677d19-0241-4ff4-a200-9f7f4cb78dce",
+      "name": "Respond · reindexing",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        -320,
+        820
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pariksha/library/delete",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f5a0bbfd-e578-4408-a0b2-701d5e6e30b8",
+      "name": "Delete webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -800,
+        1000
+      ],
+      "webhookId": "2e954bcc-b332-4b13-afa4-1940a315f0fc"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst doc_id = String(b.doc_id || '').replace(/[^\\w-]/g, '').slice(0, 80);\nif (!doc_id) return [{ json: { ok: false, error: 'doc_id is required.' } }];\nreturn [{ json: { doc_id, status: 'deleted', updated: new Date().toISOString() } }];\n"
+      },
+      "id": "3268a039-ff7d-4974-ac64-c0d1468eddad",
+      "name": "Delete request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "864b4a24-fa0d-4998-aa1c-efd8cba5d820",
+              "leftValue": "={{ !$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "0e5209ce-3954-4836-ac24-1d8932ad7ff1",
+      "name": "Delete valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -320,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "456ed032-5c2f-4dd5-af2a-d0c9a59a3e7e",
+      "name": "Respond · delete error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        -100,
+        1180
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ $json.doc_id }}.json"
+        }
+      },
+      "id": "99383a54-2792-49f7-a1d1-fe3ed0c5a575",
+      "name": "Tombstone → file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        -100,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $env.PARIKSHA_LIB_DIR }}/status/{{ $binary.data.fileName }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "ca8aaab6-9928-4b1a-aa4b-6fbe2ae654d7",
+      "name": "Save tombstone",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        120,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: true, deleted: $('Delete request').first().json.doc_id, status: 'reindexing' } }];\n"
+      },
+      "id": "e4bf0cad-ddad-4245-a8fd-af7772ceaecc",
+      "name": "Deleted response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "24b09a6b-3ba3-4977-a659-c19d0d4e3dd8",
+      "name": "Respond · deleted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        560,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.PARIKSHA_LIB_DIR }}/docs/*.json",
+        "options": {}
+      },
+      "id": "a3de2606-33e0-4eb0-a88d-899e18fb7352",
+      "name": "Load library (rebuild)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        800,
+        640
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "record",
+        "options": {}
+      },
+      "id": "6ac5b2d6-3544-440f-ae16-1c8b23883ad9",
+      "name": "Parse library (rebuild)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1020,
+        640
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.PARIKSHA_LIB_DIR }}/status/*.json",
+        "options": {}
+      },
+      "id": "0bfc86e7-0ba3-4f2e-acc2-3144aa42a345",
+      "name": "Load statuses (rebuild)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1240,
+        640
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "status",
+        "options": {}
+      },
+      "id": "dc8deb90-3b70-4d87-a0c9-78d970e2b840",
+      "name": "Parse statuses (rebuild)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1460,
+        640
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const records = $('Parse library (rebuild)').all().map((i) => i.json.record).filter((r) => r && r.doc_id);\nconst deleted = new Set($input.all().map((i) => i.json.status).filter((s) => s && s.status === 'deleted').map((s) => s.doc_id));\nconst live = records.filter((r) => !deleted.has(r.doc_id));\nconst now = new Date().toISOString();\nif (!live.length) return [{ json: { doc_id: '__empty__', status: 'ready', updated: now } }];\nreturn live.map((r) => ({ json: { doc_id: r.doc_id, status: 'indexing', updated: now, pages: (r.pages || []).length } }));\n"
+      },
+      "id": "015c178c-a5d9-45de-ad4a-643fd4525408",
+      "name": "Rebuild plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ $json.doc_id }}.json"
+        }
+      },
+      "id": "a89c148a-728b-43f2-a4f6-176eee3f0c16",
+      "name": "Status → file (rebuild)",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1900,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $env.PARIKSHA_LIB_DIR }}/status/{{ $binary.data.fileName }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "2589d957-62ac-42d9-ab10-a836bad2d5aa",
+      "name": "Save status (rebuild)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2120,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function toPageItems(records, clearFirst) {\n  const items = [];\n  for (const r of records) {\n    const chapter = [r.chapter_no ? 'Ch ' + r.chapter_no : '', r.chapter_name || ''].filter(Boolean).join(' ');\n    for (const p of r.pages || []) {\n      items.push({ json: {\n        text: r.subject + ' · Class ' + r.class + (chapter ? ' · ' + chapter : '') + ' · page ' + p.page + '\\n' + p.text,\n        doc_id: r.doc_id, filename: r.filename, title: r.title, class: r.class, subject: r.subject, chapter_no: r.chapter_no,\n        chapter_name: r.chapter_name, book: r.book, book_type: r.book_type, page: p.page, clear_first: clearFirst,\n      } });\n    }\n  }\n  return items;\n}\n\nconst records = $('Parse library (rebuild)').all().map((i) => i.json.record).filter((r) => r && r.doc_id);\nconst deleted = new Set($('Parse statuses (rebuild)').all().map((i) => i.json.status).filter((s) => s && s.status === 'deleted').map((s) => s.doc_id));\nconst items = toPageItems(records.filter((r) => !deleted.has(r.doc_id)), true);\nif (items.length) return items;\n// Empty library: insert one placeholder so the store is still cleared (retrieval skips \"__empty__\").\nreturn [{ json: { text: 'The Pariksha library is empty.', doc_id: '__empty__', filename: '', title: '', class: null, subject: '', chapter_no: null, chapter_name: '', book: null, book_type: 'ncert', page: 0, clear_first: true } }];\n"
+      },
+      "id": "51043c06-b2f4-4ad9-afda-b0d4b194dd87",
+      "name": "Rebuild → page items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 15,
+        "options": {}
+      },
+      "id": "d5f40e8a-9d58-4bbe-a6bd-8e00b381b1f2",
+      "name": "Batch pages",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3080,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "value": "pariksha_textbooks",
+          "mode": "id"
+        },
+        "embeddingBatchSize": 100,
+        "clearStore": "={{ $json.clear_first === true && $runIndex === 0 }}"
+      },
+      "id": "520101de-79b8-499f-a870-04ac5b31089d",
+      "name": "Embed & store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        3340,
+        460
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "dataType": "json",
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "doc_id",
+                "value": "={{ $json.doc_id }}"
+              },
+              {
+                "name": "filename",
+                "value": "={{ $json.filename }}"
+              },
+              {
+                "name": "title",
+                "value": "={{ $json.title }}"
+              },
+              {
+                "name": "class",
+                "value": "={{ $json.class }}"
+              },
+              {
+                "name": "subject",
+                "value": "={{ $json.subject }}"
+              },
+              {
+                "name": "chapter_no",
+                "value": "={{ $json.chapter_no }}"
+              },
+              {
+                "name": "chapter_name",
+                "value": "={{ $json.chapter_name }}"
+              },
+              {
+                "name": "book",
+                "value": "={{ $json.book }}"
+              },
+              {
+                "name": "book_type",
+                "value": "={{ $json.book_type }}"
+              },
+              {
+                "name": "page",
+                "value": "={{ $json.page }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "6195f9a9-8e3d-408b-a221-3e3e22c875ea",
+      "name": "Page loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        3260,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 1200,
+        "chunkOverlap": 150,
+        "options": {}
+      },
+      "id": "9a925316-e243-4871-a7d0-e3515f597f5c",
+      "name": "Page splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        3260,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "837eefa6-1328-4e9f-ac28-da6fcc22350b",
+      "name": "Gemini embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        3460,
+        700
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "QYSFeFOQ1HttzI6e",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "id": "d7a50a76-dce9-441f-abf9-b25b244db3fd",
+      "name": "Pause",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3580,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const counts = {};\nfor (const it of $input.all()) {\n  const id = it.json && it.json.metadata && it.json.metadata.doc_id;\n  if (id) counts[id] = (counts[id] || 0) + 1;\n}\nconst now = new Date().toISOString();\nreturn Object.keys(counts).filter((id) => id !== '__empty__').map((doc_id) => ({ json: { doc_id, status: 'ready', chunks: counts[doc_id], indexed_at: now, updated: now } }));\n"
+      },
+      "id": "acb08186-25d6-49ed-aaff-14ce47a61a78",
+      "name": "Mark ready",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3340,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ $json.doc_id }}.json"
+        }
+      },
+      "id": "c874df36-609f-44c5-ad60-bda3eaaf0892",
+      "name": "Ready status → file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        3560,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $env.PARIKSHA_LIB_DIR }}/status/{{ $binary.data.fileName }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "c50fbd61-70ed-4b0f-a86a-6f4c3f09463f",
+      "name": "Save ready status",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        3780,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = new Date().toISOString();\nconst ids = new Set();\nfor (const it of $input.all()) if (it.json && it.json.doc_id) ids.add(it.json.doc_id);\nif (!ids.size) {\n  for (const n of ['Upload → page items', 'Rebuild → page items']) {\n    if ($(n).isExecuted) $(n).all().forEach((i) => i.json.doc_id && ids.add(i.json.doc_id));\n  }\n}\nconst e = $input.first().json.error;\nconst error = String((e && (e.message || e)) || 'Embedding failed').slice(0, 300);\nreturn [...ids].filter((id) => id !== '__empty__').map((doc_id) => ({ json: { doc_id, status: 'failed', error, updated: now } }));\n"
+      },
+      "id": "99ba9913-2dec-4360-a896-afe224837d82",
+      "name": "Mark failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3580,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ $json.doc_id }}.json"
+        }
+      },
+      "id": "f5f3163a-4c84-425c-afd6-f5b0a0bf185e",
+      "name": "Failed status → file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        3800,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $env.PARIKSHA_LIB_DIR }}/status/{{ $binary.data.fileName }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "5ad85e8d-597b-46b6-a477-b8fc25f17733",
+      "name": "Save failed status",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        4020,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "pariksha/library",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "ed819d83-9dcc-42e0-a02c-320b61c372e7",
+      "name": "Library webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -800,
+        1400
+      ],
+      "webhookId": "ce578467-c549-4e3c-a9fe-dd4ac16d44af"
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.PARIKSHA_LIB_DIR }}/docs/*.json",
+        "options": {}
+      },
+      "id": "22490b21-bfa1-4d40-ad54-f52c54d14eed",
+      "name": "Load records (list)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        1400
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "record",
+        "options": {}
+      },
+      "id": "4637da89-d283-4f56-a506-c7d758c4825b",
+      "name": "Parse records (list)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -320,
+        1400
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.PARIKSHA_LIB_DIR }}/status/*.json",
+        "options": {}
+      },
+      "id": "8c7aa294-4986-48b7-a243-82d3eb1b0728",
+      "name": "Load statuses (list)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        -100,
+        1400
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "status",
+        "options": {}
+      },
+      "id": "6f641588-ba6d-495c-a747-39e8925950be",
+      "name": "Parse statuses (list)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        120,
+        1400
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const records = $('Parse records (list)').all().map((i) => i.json.record).filter((r) => r && r.doc_id);\nconst statuses = {};\nfor (const i of $input.all()) {\n  const s = i.json.status;\n  if (s && s.doc_id) statuses[s.doc_id] = s;\n}\nconst docs = records.filter((r) => (statuses[r.doc_id] || {}).status !== 'deleted').map((r) => {\n  const s = statuses[r.doc_id] || {};\n  return {\n    doc_id: r.doc_id, filename: r.filename, title: r.title, class: r.class, subject: r.subject, chapter_no: r.chapter_no,\n    chapter_name: r.chapter_name, book: r.book, book_type: r.book_type, pages: (r.pages || []).length, num_pages: r.num_pages,\n    chars: r.chars, uploaded_at: r.uploaded_at, source: r.source, status: s.status || 'indexing', chunks: s.chunks ?? null,\n    indexed_at: s.indexed_at || null, error: s.error || null,\n  };\n}).sort((a, b) => String(b.uploaded_at).localeCompare(String(a.uploaded_at)));\nlet base = '';\ntry { base = String($env.WEBHOOK_URL || '').replace(/\\/+$/, ''); } catch (e) { base = ''; }\nreturn [{\n  json: {\n    ok: true,\n    docs,\n    totals: {\n      docs: docs.length,\n      ready: docs.filter((d) => d.status === 'ready').length,\n      pages: docs.reduce((n, d) => n + d.pages, 0),\n      chunks: docs.reduce((n, d) => n + (d.chunks || 0), 0),\n    },\n    memory_key: 'pariksha_textbooks',\n    form_url: base ? `${base}/form/pariksha-upload` : null,\n  },\n}];\n"
+      },
+      "id": "3619ae40-d919-4512-a76f-105f665950ba",
+      "name": "List documents",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        1400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "4b727d2e-80bd-47eb-a30d-ecd7487dc14f",
+      "name": "Respond · library",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        560,
+        1400
+      ]
+    }
+  ],
+  "connections": {
+    "Upload webhook": {
+      "main": [
+        [
+          {
+            "node": "Build record (website)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build record (website)": {
+      "main": [
+        [
+          {
+            "node": "Has text?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload form": {
+      "main": [
+        [
+          {
+            "node": "Split uploaded files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split uploaded files": {
+      "main": [
+        [
+          {
+            "node": "Read PDF text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read PDF text": {
+      "main": [
+        [
+          {
+            "node": "Build record (form)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build record (form)": {
+      "main": [
+        [
+          {
+            "node": "Has text?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has text?": {
+      "main": [
+        [
+          {
+            "node": "Record → file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upload error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload error": {
+      "main": [
+        [
+          {
+            "node": "From website? (error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From website? (error)": {
+      "main": [
+        [
+          {
+            "node": "Respond · upload error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record → file": {
+      "main": [
+        [
+          {
+            "node": "Save record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save record": {
+      "main": [
+        [
+          {
+            "node": "Load statuses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load statuses": {
+      "main": [
+        [
+          {
+            "node": "Parse statuses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse statuses": {
+      "main": [
+        [
+          {
+            "node": "Plan indexing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan indexing": {
+      "main": [
+        [
+          {
+            "node": "Status → file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status → file": {
+      "main": [
+        [
+          {
+            "node": "Save status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save status": {
+      "main": [
+        [
+          {
+            "node": "Accepted response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted response": {
+      "main": [
+        [
+          {
+            "node": "From website?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From website?": {
+      "main": [
+        [
+          {
+            "node": "Respond · accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rebuild needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond · accepted": {
+      "main": [
+        [
+          {
+            "node": "Rebuild needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rebuild needed?": {
+      "main": [
+        [
+          {
+            "node": "Load library (rebuild)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upload → page items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload → page items": {
+      "main": [
+        [
+          {
+            "node": "Batch pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On n8n start": {
+      "main": [
+        [
+          {
+            "node": "Load library (rebuild)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reindex webhook": {
+      "main": [
+        [
+          {
+            "node": "Reindex accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reindex accepted": {
+      "main": [
+        [
+          {
+            "node": "Respond · reindexing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond · reindexing": {
+      "main": [
+        [
+          {
+            "node": "Load library (rebuild)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete webhook": {
+      "main": [
+        [
+          {
+            "node": "Delete request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete request": {
+      "main": [
+        [
+          {
+            "node": "Delete valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete valid?": {
+      "main": [
+        [
+          {
+            "node": "Tombstone → file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond · delete error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tombstone → file": {
+      "main": [
+        [
+          {
+            "node": "Save tombstone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save tombstone": {
+      "main": [
+        [
+          {
+            "node": "Deleted response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deleted response": {
+      "main": [
+        [
+          {
+            "node": "Respond · deleted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond · deleted": {
+      "main": [
+        [
+          {
+            "node": "Load library (rebuild)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load library (rebuild)": {
+      "main": [
+        [
+          {
+            "node": "Parse library (rebuild)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse library (rebuild)": {
+      "main": [
+        [
+          {
+            "node": "Load statuses (rebuild)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load statuses (rebuild)": {
+      "main": [
+        [
+          {
+            "node": "Parse statuses (rebuild)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse statuses (rebuild)": {
+      "main": [
+        [
+          {
+            "node": "Rebuild plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rebuild plan": {
+      "main": [
+        [
+          {
+            "node": "Status → file (rebuild)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status → file (rebuild)": {
+      "main": [
+        [
+          {
+            "node": "Save status (rebuild)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save status (rebuild)": {
+      "main": [
+        [
+          {
+            "node": "Rebuild → page items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rebuild → page items": {
+      "main": [
+        [
+          {
+            "node": "Batch pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch pages": {
+      "main": [
+        [
+          {
+            "node": "Mark ready",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Embed & store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed & store": {
+      "main": [
+        [
+          {
+            "node": "Pause",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause": {
+      "main": [
+        [
+          {
+            "node": "Batch pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Embed & store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Page loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Embed & store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark ready": {
+      "main": [
+        [
+          {
+            "node": "Ready status → file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready status → file": {
+      "main": [
+        [
+          {
+            "node": "Save ready status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark failed": {
+      "main": [
+        [
+          {
+            "node": "Failed status → file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed status → file": {
+      "main": [
+        [
+          {
+            "node": "Save failed status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Library webhook": {
+      "main": [
+        [
+          {
+            "node": "Load records (list)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load records (list)": {
+      "main": [
+        [
+          {
+            "node": "Parse records (list)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse records (list)": {
+      "main": [
+        [
+          {
+            "node": "Load statuses (list)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load statuses (list)": {
+      "main": [
+        [
+          {
+            "node": "Parse statuses (list)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse statuses (list)": {
+      "main": [
+        [
+          {
+            "node": "List documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List documents": {
+      "main": [
+        [
+          {
+            "node": "Respond · library",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "description": "Upload textbook PDFs (website or n8n form) → pages → chunks → Gemini embeddings → Simple Vector Store, rebuilt from disk on start."
+  },
+  "tags": []
+}

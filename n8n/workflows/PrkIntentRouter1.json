@@ -1,0 +1,1438 @@
+{
+  "id": "PrkIntentRouter1",
+  "name": "Pariksha · Intent router (Laya) + RAG doubt agent",
+  "versionId": "64d346c2-6e5b-4dc0-a887-3dd9a66b4ec5",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Classifier layer\n**Layer 1** rules (greetings, empty, keyboard mash)\n**Layer 2** Laya — local fine-tuned intent model (`laya-serve`, port 8000)\n**Layer 3** n8n Text Classifier on Groq gpt-oss-20b, only when Laya's margin is below 0.7 or Laya is offline",
+        "height": 180,
+        "width": 700,
+        "color": 5
+      },
+      "id": "231b937f-976d-457c-aa85-0325fee22853",
+      "name": "Note · classifier",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Intent handlers\n- **paper / practice** → \"text to json\" extractor (from the Telegram automation)\n- **doubt** → RAG agent over the Simple Vector Store `pariksha_textbooks` (filled by the PDF library workflow)\n- **greeting / off-topic / unclear** → canned replies",
+        "height": 180,
+        "width": 620,
+        "color": 4
+      },
+      "id": "98f970df-fde7-4700-aed7-9e7513318e00",
+      "name": "Note · handlers",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1660,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pariksha/chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "cdb8d299-8434-4b84-a002-45fa341edfd0",
+      "name": "Chat webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -480,
+        120
+      ],
+      "webhookId": "cf78d968-947a-4a08-af18-6994d50c1182"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pariksha/understand",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c14d8620-a630-4e49-a5d2-4083453c39ee",
+      "name": "Understand webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -480,
+        320
+      ],
+      "webhookId": "0df4ff29-7952-49d2-a20b-f5bcb3d0ae95"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fromChat = $('Chat webhook').isExecuted;\nconst body = $input.first().json.body || {};\nconst message = String(body.message ?? '').replace(/\\s+/g, ' ').trim().slice(0, 2000);\nconst cls = Number(body.class);\nreturn [{\n  json: {\n    mode: fromChat ? 'chat' : 'understand',\n    message,\n    role: body.role === 'teacher' ? 'teacher' : 'student',\n    subject: typeof body.subject === 'string' ? body.subject.slice(0, 40) : '',\n    class: cls === 9 || cls === 10 ? cls : null,\n    sessionId: String(body.sessionId || 'anon').replace(/[^\\w-]/g, '').slice(0, 64) || 'anon',\n    started: Date.now(),\n  },\n}];\n"
+      },
+      "id": "7d9cc01b-6665-49ef-a9cb-5634e8bfef13",
+      "name": "Normalize request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Layer 1: instant rules for messages no model needs to see (from the old Telegram Switch).\nconst j = $input.first().json;\nconst t = j.message.toLowerCase().trim();\nconst greeting = /^(hi+|hello+|hey+|hii+|namaste|namaskar|नमस्ते|नमस्कार|good (morning|afternoon|evening|night)|thanks?( a lot| so much)?|thank (you|u)|ty|ok(ay)?|bye|help|menu|start)[\\s!.?]*$/i;\nlet rule = null;\nif (!t) rule = 'unclear';\nelse if (greeting.test(t)) rule = 'greeting_help';\nelse if (!/[ऀ-ॿ]/.test(t)) {\n  const letters = t.replace(/[^a-z]/g, '');\n  if (letters.length < 2 && !/\\d/.test(t)) rule = 'unclear';\n  else if (letters.length >= 5 && !/[aeiouy]/.test(letters)) rule = 'unclear';\n}\nconst laya_request = { state: j.message, model: 'pariksha', questions: {\"intent\":{\"type\":\"choice\",\"instructions\":\"What does the user want Pariksha, a CBSE Class 9-10 exam paper and study assistant, to do?\",\"criteria\":{\"paper_request\":\"create a question paper, test, exam, sample paper or worksheet with marks and an answer key\",\"practice_quiz\":\"quiz me, give me practice questions or MCQs to solve myself right now\",\"doubt\":\"explain, define, compare or solve a concept or question from a school subject\",\"greeting_help\":\"hello, thanks, who are you, what can you do, how to use this\",\"out_of_scope\":\"anything unrelated to school subjects, exams or studying\"}}} };\nreturn [{ json: { ...j, rule, intent: rule, classified_by: rule ? 'rules' : null, laya_request } }];\n"
+      },
+      "id": "bd054514-f1dd-428d-af06-f657e68b8ce5",
+      "name": "Layer 1 · rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c77c54bf-be3b-4034-acaf-e9bfca464ef4",
+                    "leftValue": "={{ $json.rule }}",
+                    "rightValue": "greeting_help",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "greeting_help"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e4dac051-eaa4-4288-aeb0-d31148670aa3",
+                    "leftValue": "={{ $json.rule }}",
+                    "rightValue": "unclear",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "unclear"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "other"
+        }
+      },
+      "id": "02cb0227-f200-43ca-aae5-6b6d57d806a3",
+      "name": "Rule matched?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        240,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/v1/systemone",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.laya_request) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "70ed6e4d-3f15-42b6-a44a-50a89be5d552",
+      "name": "Layer 2 · Laya classifier",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        360
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Layer 2: accept Laya only when its top choice clearly beats the runner-up.\nconst MIN_MARGIN = 0.7;\nconst base = $('Layer 1 · rules').first().json;\nconst res = $input.first().json;\nconst body = res.body ?? res;\nconst ans = body && body.answers && body.answers.intent;\nlet laya = { ok: false, error: res.error ? String(res.error.message || res.error).slice(0, 200) : String(body?.detail || 'no answer').slice(0, 200) };\nif (ans && ans.choice) {\n  const probs = Object.entries(ans.probabilities || {}).sort((a, b) => b[1] - a[1]);\n  const margin = probs.length > 1 ? probs[0][1] - probs[1][1] : 1;\n  laya = {\n    ok: true,\n    label: ans.choice,\n    confidence: Number(Number(ans.confidence ?? 0).toFixed(3)),\n    top: Number(Number(probs[0]?.[1] ?? 0).toFixed(3)),\n    margin: Number(margin.toFixed(3)),\n    model: body.routing?.model || null,\n    ms: Number(res.headers?.['x-inference-time-ms']) || null,\n  };\n}\nconst accepted = laya.ok && laya.margin >= MIN_MARGIN;\nreturn [{ json: { ...base, laya, intent: accepted ? laya.label : null, classified_by: accepted ? 'laya' : null } }];\n"
+      },
+      "id": "d9d1a007-452e-42c5-a5fe-774c65b94af3",
+      "name": "Read Laya answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7e50e404-aa0e-4464-afdf-91b13945aa0f",
+              "leftValue": "={{ $json.classified_by === 'laya' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "acf48a4c-6dd4-4711-a3ba-eba40c9f0abc",
+      "name": "Laya confident?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        980,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d508a467-7283-4328-a9f8-fd0c3ea9fb0a",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "paper_request",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "paper_request"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "511f623a-8f53-4967-af11-25d01660bd14",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "practice_quiz",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "practice_quiz"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d2f40509-7f0d-4874-acb6-a838d168eac4",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "doubt",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "doubt"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a5093449-d297-4445-ad49-e94f0e701853",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "greeting_help",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "greeting_help"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4ee4a980-14b0-44db-af31-9f2692005645",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "out_of_scope",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "out_of_scope"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "other"
+        }
+      },
+      "id": "9af1bb1c-3ddd-4778-aaee-7aad40382d42",
+      "name": "Route by intent",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        1240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "inputText": "={{ $json.message }}",
+        "categories": {
+          "categories": [
+            {
+              "category": "paper_request",
+              "description": "Wants a question paper, test, exam, sample paper or worksheet to be created, often with marks, class, chapters or difficulty, usually to print or give to students."
+            },
+            {
+              "category": "practice_quiz",
+              "description": "Wants to be quizzed or to practise: a few questions or MCQs to answer themselves right now."
+            },
+            {
+              "category": "doubt",
+              "description": "Asks a study question to be explained, defined, compared or solved, from Maths, Science, Social Science, English or Hindi."
+            },
+            {
+              "category": "greeting_help",
+              "description": "Greetings, thanks, goodbyes, or questions about what Pariksha is and how to use it."
+            }
+          ]
+        },
+        "options": {
+          "fallback": "other",
+          "systemPromptTemplate": "You route messages for Pariksha, an exam paper and study assistant for CBSE Class 9 and 10. Messages can be in English, Hindi or Hinglish. Classify the user message into one of these categories: {categories}. A teacher asking for a paper, test or worksheet to be made is a paper request. A student wanting to answer questions right now is a practice quiz. A question to be explained or solved is a doubt. Follow the formatting instructions below. Do not explain, output only the JSON.",
+          "enableAutoFixing": true
+        }
+      },
+      "id": "31fd26ac-bee0-489b-ac61-f88df3f76ef4",
+      "name": "Layer 3 · LLM fallback",
+      "type": "@n8n/n8n-nodes-langchain.textClassifier",
+      "typeVersion": 1.1,
+      "position": [
+        1240,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-20b",
+        "options": {
+          "maxTokensToSample": 4096,
+          "temperature": 0
+        }
+      },
+      "id": "a943dec3-9ec4-406d-a03a-9735ea4703eb",
+      "name": "Groq · gpt-oss-20b",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        860
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "lYba6NenJfA2hUy6",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3385376d-5443-441e-a5d1-e2053b44f425",
+              "name": "intent",
+              "value": "paper_request",
+              "type": "string"
+            },
+            {
+              "id": "36de5ea2-03c4-4b7e-aa96-9c11bb6d9a98",
+              "name": "classified_by",
+              "value": "={{ $('Layer 3 · LLM fallback').isExecuted ? 'llm' : ($json.classified_by || 'rules') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "d17c3680-c178-4003-a088-119559174d46",
+      "name": "Intent · paper",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "20dce5e9-8b06-4859-a76d-d621fd3ba11a",
+              "name": "intent",
+              "value": "practice_quiz",
+              "type": "string"
+            },
+            {
+              "id": "36de5ea2-03c4-4b7e-aa96-9c11bb6d9a98",
+              "name": "classified_by",
+              "value": "={{ $('Layer 3 · LLM fallback').isExecuted ? 'llm' : ($json.classified_by || 'rules') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "b4296c01-cde3-4491-af4b-73325a949bbd",
+      "name": "Intent · practice",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a505de1e-263f-4aba-ab2e-f6c0552781d3",
+              "name": "intent",
+              "value": "doubt",
+              "type": "string"
+            },
+            {
+              "id": "36de5ea2-03c4-4b7e-aa96-9c11bb6d9a98",
+              "name": "classified_by",
+              "value": "={{ $('Layer 3 · LLM fallback').isExecuted ? 'llm' : ($json.classified_by || 'rules') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "5b3103b2-64e3-4bbb-a086-13f3fb609038",
+      "name": "Intent · doubt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4940445e-2a05-4dd3-acea-58306df3b2fb",
+              "name": "intent",
+              "value": "greeting_help",
+              "type": "string"
+            },
+            {
+              "id": "36de5ea2-03c4-4b7e-aa96-9c11bb6d9a98",
+              "name": "classified_by",
+              "value": "={{ $('Layer 3 · LLM fallback').isExecuted ? 'llm' : ($json.classified_by || 'rules') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "9394fc32-5d37-4186-af0e-fc6fdd45aeb3",
+      "name": "Intent · greeting",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5ede63da-0f5f-4e46-a3e1-60a3bbd9ac45",
+              "name": "intent",
+              "value": "out_of_scope",
+              "type": "string"
+            },
+            {
+              "id": "36de5ea2-03c4-4b7e-aa96-9c11bb6d9a98",
+              "name": "classified_by",
+              "value": "={{ $('Layer 3 · LLM fallback').isExecuted ? 'llm' : ($json.classified_by || 'rules') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "98c45454-52fc-443c-a673-fdec21cf3005",
+      "name": "Intent · off-topic",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "eb9706a8-9660-446f-a616-abb5294967f9",
+              "name": "intent",
+              "value": "unclear",
+              "type": "string"
+            },
+            {
+              "id": "2d6cb952-add0-4828-afa0-d5305e89eaa4",
+              "name": "classified_by",
+              "value": "rules",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "607f15fd-a2b4-42a5-afa9-e08572509c29",
+      "name": "Intent · unclear",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        980
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message }}",
+        "hasOutputParser": false,
+        "needsFallback": false,
+        "options": {
+          "systemMessage": "You are a data extraction assistant for Pariksha, a CBSE Class 9-10 exam paper and practice tool. Extract the request in the user's message (English, Hindi or Hinglish).\n\nRules:\n- class: 9 or 10. \"10th\", \"X\", \"class ten\" mean 10; \"9th\", \"IX\" mean 9. If missing, null.\n- subject: exactly one of Science, Mathematics, Social Science, English, Hindi. physics/chemistry/biology -> Science; maths -> Mathematics; history/geography/civics/political science/economics/SST -> Social Science. If missing, null.\n- chapters: every chapter the user mentions, as {\"no\": number, \"name\": exact catalog name, \"book\": book for Social Science else null}. \"chapters 1 to 4\" means 1, 2, 3 and 4. If only a topic is given (for example \"Ohm's law\"), map it to the chapter that contains it. If the class is unknown, use the Class 10 catalog.\n- topics: narrower topics mentioned, comma separated, or null.\n- marks: integer if stated, else null. Do not invent marks.\n- difficulty: easy | medium | hard | null. \"tough\"/\"difficult\"/\"challenging\" -> hard; \"simple\"/\"basic\" -> easy; \"moderate\"/\"mixed\"/\"normal\" -> medium.\n- time: like \"3 hours\", \"1 hour\" or \"40 minutes\", or null.\n- question_count: how many questions were asked for (quizzes), else null.\n- language: \"Hindi\" if the user wants Hindi or the subject is Hindi, else \"English\".\n- title: only if the user gives a title, else null.\n- If the message is nonsense or names no class, subject, chapter or topic, return every field as null.\n\nNCERT CATALOG (rationalised syllabus):\nClass 10 Science: 1 Chemical Reactions and Equations; 2 Acids, Bases and Salts; 3 Metals and Non-metals; 4 Carbon and its Compounds; 5 Life Processes; 6 Control and Coordination; 7 How do Organisms Reproduce?; 8 Heredity; 9 Light – Reflection and Refraction; 10 The Human Eye and the Colourful World; 11 Electricity; 12 Magnetic Effects of Electric Current; 13 Our Environment\nClass 10 Mathematics: 1 Real Numbers; 2 Polynomials; 3 Pair of Linear Equations in Two Variables; 4 Quadratic Equations; 5 Arithmetic Progressions; 6 Triangles; 7 Coordinate Geometry; 8 Introduction to Trigonometry; 9 Some Applications of Trigonometry; 10 Circles; 11 Areas Related to Circles; 12 Surface Areas and Volumes; 13 Statistics; 14 Probability\nClass 10 Social Science: History 1 The Rise of Nationalism in Europe; History 2 Nationalism in India; History 3 The Making of a Global World; History 4 The Age of Industrialisation; History 5 Print Culture and the Modern World; Geography 1 Resources and Development; Geography 2 Forest and Wildlife Resources; Geography 3 Water Resources; Geography 4 Agriculture; Geography 5 Minerals and Energy Resources; Geography 6 Manufacturing Industries; Geography 7 Lifelines of National Economy; Political Science 1 Power Sharing; Political Science 2 Federalism; Political Science 3 Gender, Religion and Caste; Political Science 4 Political Parties; Political Science 5 Outcomes of Democracy; Economics 1 Development; Economics 2 Sectors of the Indian Economy; Economics 3 Money and Credit; Economics 4 Globalisation and the Indian Economy; Economics 5 Consumer Rights\nClass 10 English: 1 Reading comprehension; 2 Writing skills; 3 Grammar; 4 First Flight (prose and poems); 5 Footprints without Feet\nClass 10 Hindi: 1 अपठित गद्यांश; 2 व्याकरण; 3 रचना; 4 क्षितिज भाग 2; 5 कृतिका भाग 2\nClass 9 Science: 1 Matter in Our Surroundings; 2 Is Matter Around Us Pure?; 3 Atoms and Molecules; 4 Structure of the Atom; 5 The Fundamental Unit of Life; 6 Tissues; 7 Motion; 8 Force and Laws of Motion; 9 Gravitation; 10 Work and Energy; 11 Sound; 12 Improvement in Food Resources\nClass 9 Mathematics: 1 Number Systems; 2 Polynomials; 3 Coordinate Geometry; 4 Linear Equations in Two Variables; 5 Introduction to Euclid's Geometry; 6 Lines and Angles; 7 Triangles; 8 Quadrilaterals; 9 Circles; 10 Heron's Formula; 11 Surface Areas and Volumes; 12 Statistics\nClass 9 Social Science: History 1 The French Revolution; History 2 Socialism in Europe and the Russian Revolution; History 3 Nazism and the Rise of Hitler; History 4 Forest Society and Colonialism; History 5 Pastoralists in the Modern World; Geography 1 India – Size and Location; Geography 2 Physical Features of India; Geography 3 Drainage; Geography 4 Climate; Geography 5 Natural Vegetation and Wildlife; Geography 6 Population; Political Science 1 What is Democracy? Why Democracy?; Political Science 2 Constitutional Design; Political Science 3 Electoral Politics; Political Science 4 Working of Institutions; Political Science 5 Democratic Rights; Economics 1 The Story of Village Palampur; Economics 2 People as Resource; Economics 3 Poverty as a Challenge; Economics 4 Food Security in India\nClass 9 English: 1 Reading comprehension; 2 Writing skills; 3 Grammar; 4 Beehive (prose and poems); 5 Moments\nClass 9 Hindi: 1 अपठित गद्यांश; 2 व्याकरण; 3 रचना; 4 क्षितिज भाग 1; 5 कृतिका भाग 1\n\nReturn STRICT JSON only, no markdown, no explanation:\n{\"class\": 10, \"subject\": \"Science\", \"chapters\": [{\"no\": 11, \"name\": \"Electricity\", \"book\": null}], \"topics\": null, \"marks\": 80, \"difficulty\": \"medium\", \"time\": null, \"question_count\": null, \"language\": \"English\", \"title\": null}",
+          "maxIterations": 1,
+          "returnIntermediateSteps": false,
+          "enableStreaming": false
+        }
+      },
+      "id": "4c73e822-751c-431e-a602-bf8aaf57f505",
+      "name": "Extract paper fields (text to json)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1800,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function parseJson(raw) {\n  if (raw && typeof raw === 'object') return raw;\n  let s = String(raw ?? '').replace(/```(?:json)?/gi, '').trim();\n  const a = s.search(/[\\[{]/);\n  const b = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));\n  if (a < 0 || b <= a) return null;\n  s = s.slice(a, b + 1);\n  const attempts = [\n    (x) => x,\n    (x) => x.replace(/,(\\s*[}\\]])/g, '$1'),\n    (x) => x.replace(/[\\r\\n]+/g, ' ').replace(/\\\\(?![\\/u\"bfnrt\\\\])/g, '\\\\\\\\').replace(/,(\\s*[}\\]])/g, '$1'),\n  ];\n  for (const fix of attempts) {\n    try { return JSON.parse(fix(s)); } catch (e) { /* try the next repair */ }\n  }\n  return null;\n}\n\nconst SUBJECTS = { science: 'Science', physics: 'Science', chemistry: 'Science', biology: 'Science', maths: 'Mathematics', math: 'Mathematics', mathematics: 'Mathematics', 'social science': 'Social Science', sst: 'Social Science', history: 'Social Science', geography: 'Social Science', civics: 'Social Science', 'political science': 'Social Science', economics: 'Social Science', english: 'English', hindi: 'Hindi', 'हिंदी': 'Hindi', 'हिन्दी': 'Hindi', 'विज्ञान': 'Science', 'गणित': 'Mathematics', 'सामाजिक विज्ञान': 'Social Science' };\nconst intentNode = $('Intent · paper').isExecuted ? $('Intent · paper') : $('Intent · practice');\nconst it = intentNode.first().json;\nconst f = parseJson($input.first().json.output) || {};\nconst rawClass = String(f.class ?? '').toLowerCase();\nconst cls = /\\bix\\b|\\b9\\b|9th|nine/.test(rawClass) ? 9 : (/\\bx\\b|10|ten/.test(rawClass) ? 10 : it.class);\nconst rawSubject = String(f.subject ?? '').toLowerCase().trim();\nconst subject = SUBJECTS[rawSubject] || (Object.values(SUBJECTS).includes(f.subject) ? f.subject : null) || (Object.values(SUBJECTS).includes(it.subject) ? it.subject : null);\nconst chapters = (Array.isArray(f.chapters) ? f.chapters : []).slice(0, 14)\n  .map((c) => (typeof c === 'string' ? { no: null, name: c, book: null } : c))\n  .filter((c) => c && (c.name || c.no))\n  .map((c) => ({ no: Number(c.no) || null, name: String(c.name || '').slice(0, 80), book: c.book ? String(c.book).slice(0, 40) : null }));\nconst marks = Number(f.marks) ? Math.max(10, Math.min(100, Math.round(Number(f.marks)))) : null;\nconst diff = String(f.difficulty || '').toLowerCase();\nconst difficulty = ['easy', 'medium', 'hard'].includes(diff) ? diff : (/tough|difficult|challeng/.test(diff) ? 'hard' : (/simple|basic/.test(diff) ? 'easy' : null));\nconst missing = [];\nif (!cls) missing.push('class');\nif (!subject) missing.push('subject');\nreturn [{\n  json: {\n    ok: true,\n    intent: it.intent,\n    mode: it.mode,\n    classifier: { by: it.classified_by, laya: it.laya || null },\n    fields: {\n      board: 'CBSE', class: cls || null, subject, chapters, topics: f.topics ? String(f.topics).slice(0, 300) : null, marks, difficulty,\n      time: f.time ? String(f.time).slice(0, 30) : null, question_count: Number(f.question_count) || null,\n      language: f.language === 'Hindi' || subject === 'Hindi' ? 'Hindi' : 'English', title: f.title ? String(f.title).slice(0, 100) : null,\n    },\n    missing,\n    message: missing.length ? `Tell me the ${missing.join(' and ')} and I will set up the rest.` : null,\n    ms: Date.now() - it.started,\n  },\n}];\n"
+      },
+      "id": "89a1fffc-7d69-427d-ae66-be4c31e715d6",
+      "name": "Parse fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2120,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "31b1a2df-8e0f-471e-ae0d-778fb2583129",
+      "name": "Respond · fields",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2360,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "16156854-e09e-45a6-a5cf-3daa8dd5e776",
+              "leftValue": "={{ $json.mode === 'chat' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "d6dd4f46-4e93-4b12-af11-1f34f9ea1f66",
+      "name": "From student chat?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst scope = [j.class ? `Class ${j.class}` : 'Class 9 or 10', j.subject ? j.subject : 'any subject'].join(', ');\nreturn [{ json: { ...j, prompt: `Student question: ${j.message}\\nStudent is asking from: ${scope}.` } }];\n"
+      },
+      "id": "b55dae6f-e7d6-4d96-aa85-6c8c64a64eb6",
+      "name": "Doubt prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "hasOutputParser": false,
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are Pariksha's doubt solver for CBSE Class 9-10 students. You answer ONLY from the student's textbook PDFs, which you search with the Search_textbooks tool.\n\nHow to work:\n1. Always call Search_textbooks first, with a short specific query (include the subject if you know it). Only if those passages are clearly not relevant, search once more with different words. At most 2 searches.\n2. Use only facts found in the returned passages. Do not add outside knowledge and never invent page numbers.\n3. If the passages do not answer the question, set \"status\" to \"not_in_books\", say so kindly in one or two sentences, and name the closest chapter from the passages if there is one.\n4. Write for a 14-16 year old: short paragraphs, simple words, key terms in **bold**, formulas inline in plain Unicode (for example H = I²Rt). 60 to 180 words. Reply in the student's language (English or Hindi).\n5. Suggest 2 or 3 short follow-ups the student could tap, such as \"Give me a numerical on this\" or \"Quiz me on Ch 11\".\n\nEach passage has metadata: doc_id, title, subject, class, chapter_no, chapter_name, page, book_type (\"ncert\" or \"other\").\n\nReturn ONLY this JSON, no markdown fences:\n{\"status\": \"answered\", \"answer\": \"markdown text\", \"sources\": [{\"doc_id\": \"jesc111-abc\", \"chapter\": \"Ch 11 Electricity\", \"page\": 12, \"section\": \"Heating effect of electric current\"}], \"closest_chapter\": null, \"follow_ups\": [\"Give me a numerical on this\", \"Quiz me on Ch 11\"]}",
+          "maxIterations": 4,
+          "returnIntermediateSteps": true,
+          "enableStreaming": false
+        }
+      },
+      "id": "97bbf957-42ed-41d8-af8b-d0e997ee5fe1",
+      "name": "RAG doubt agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        2280,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "maxOutputTokens": 4096,
+          "temperature": 0.3
+        }
+      },
+      "id": "1146f7df-72a3-4975-aa75-f2eb9d861112",
+      "name": "Gemini · agent",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        640
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "QYSFeFOQ1HttzI6e",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "maxTokensToSample": 4096,
+          "temperature": 0.3
+        }
+      },
+      "id": "e19ee58d-dced-4e8d-a40c-dfec28703181",
+      "name": "Groq · gpt-oss-120b (fallback)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        2300,
+        760
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "lYba6NenJfA2hUy6",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Normalize request').first().json.sessionId }}",
+        "contextWindowLength": 4
+      },
+      "id": "9027e0bf-e7e9-4ce5-a401-bc386261c207",
+      "name": "Chat memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        2420,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the student's uploaded NCERT textbook PDFs. Input: a short search query about the concept (add the subject if known). Returns passages with chapter and page metadata.",
+        "memoryKey": {
+          "__rl": true,
+          "value": "pariksha_textbooks",
+          "mode": "id"
+        },
+        "topK": 4,
+        "includeDocumentMetadata": true
+      },
+      "id": "5c69cdb2-417d-4675-addc-2eb6928b67c8",
+      "name": "Search textbooks",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        2560,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "e3d202ac-3f9a-4dd1-aa66-13b02b2a70d2",
+      "name": "Gemini embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2580,
+        860
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "QYSFeFOQ1HttzI6e",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function parseJson(raw) {\n  if (raw && typeof raw === 'object') return raw;\n  let s = String(raw ?? '').replace(/```(?:json)?/gi, '').trim();\n  const a = s.search(/[\\[{]/);\n  const b = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));\n  if (a < 0 || b <= a) return null;\n  s = s.slice(a, b + 1);\n  const attempts = [\n    (x) => x,\n    (x) => x.replace(/,(\\s*[}\\]])/g, '$1'),\n    (x) => x.replace(/[\\r\\n]+/g, ' ').replace(/\\\\(?![\\/u\"bfnrt\\\\])/g, '\\\\\\\\').replace(/,(\\s*[}\\]])/g, '$1'),\n  ];\n  for (const fix of attempts) {\n    try { return JSON.parse(fix(s)); } catch (e) { /* try the next repair */ }\n  }\n  return null;\n}\n\nconst it = $('Doubt prompt').first().json;\nconst out = $input.first().json;\nconst parsed = parseJson(out.output);\nconst docs = [];\nconst collect = (x) => {\n  if (!x) return;\n  if (typeof x === 'string') {\n    const s = x.trim();\n    if (s.startsWith('[') || s.startsWith('{')) { try { collect(JSON.parse(s)); } catch (e) { /* not JSON */ } }\n    return;\n  }\n  if (Array.isArray(x)) { x.forEach(collect); return; }\n  if (typeof x === 'object') {\n    if (x.pageContent !== undefined && x.metadata) { docs.push(x); return; }\n    if (typeof x.text === 'string') collect(x.text);\n    if (x.observation) collect(x.observation);\n    if (x.response) collect(x.response); // n8n 1.121 wraps tool output as [{ response: [{ type, text }] }]\n    if (x.content) collect(x.content);\n  }\n};\n(out.intermediateSteps || []).forEach((step) => collect(step.observation ?? step));\nconst retrieved = docs.filter((d) => d.metadata.doc_id && d.metadata.doc_id !== '__empty__');\nconst key = (m) => `${m.doc_id}|${Number(m.page) || ''}`;\nconst byKey = new Map(retrieved.map((d) => [key(d.metadata), d]));\nconst label = (m) => [m.chapter_no ? `Ch ${m.chapter_no}` : '', m.chapter_name || m.title || ''].filter(Boolean).join(' ');\nconst toSource = (d, section) => ({\n  doc_id: d.metadata.doc_id, title: d.metadata.title || d.metadata.filename || '', subject: d.metadata.subject || '', class: Number(d.metadata.class) || null,\n  chapter: label(d.metadata), page: Number(d.metadata.page) || null, book_type: d.metadata.book_type || 'ncert', section: section || null,\n  excerpt: String(d.pageContent || '').replace(/\\s+/g, ' ').slice(0, 220),\n});\nlet status = parsed?.status === 'not_in_books' ? 'not_in_books' : 'answered';\nlet answer = parsed ? String(parsed.answer || '') : String(out.output || '');\nlet sources = [];\nfor (const s of (parsed?.sources || [])) {\n  const d = byKey.get(`${s.doc_id}|${Number(s.page) || ''}`) || retrieved.find((r) => r.metadata.doc_id === s.doc_id);\n  if (d && !sources.some((x) => key(x) === key(d.metadata))) sources.push({ ...toSource(d, s.section), key: key(d.metadata) });\n}\nif (!sources.length && status === 'answered') sources = retrieved.slice(0, 2).map((d) => ({ ...toSource(d), key: key(d.metadata) }));\nsources = sources.map(({ key: _k, ...s }) => s);\nif (!retrieved.length) {\n  status = 'not_in_books';\n  answer = 'I could not find this in the PDFs in your library. Upload the chapter it comes from on the Upload PDF page, then ask again.';\n  sources = [];\n}\nreturn [{\n  json: {\n    ok: true,\n    intent: 'doubt',\n    mode: it.mode,\n    classifier: { by: it.classified_by, laya: it.laya || null },\n    status,\n    answer: answer.trim() || 'Sorry, I could not write an answer this time. Please ask again.',\n    sources,\n    closest_chapter: parsed?.closest_chapter || null,\n    follow_ups: (Array.isArray(parsed?.follow_ups) ? parsed.follow_ups : []).slice(0, 3).map((x) => String(x).slice(0, 80)),\n    searched: retrieved.length,\n    ms: Date.now() - it.started,\n  },\n}];\n"
+      },
+      "id": "d321284b-cca5-409d-af87-39560d37fa90",
+      "name": "Format answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "79f66782-b09d-4189-a209-8344887e577a",
+      "name": "Respond · answer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2840,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst teacher = j.role === 'teacher';\nconst replies = {\n  greeting_help: teacher\n    ? 'Namaste! Describe the paper you need: class, subject, chapters, marks and difficulty. For example \"80 marks class 10 science on electricity and acids, medium\". I will fill the form and write the paper with an answer key from your uploaded NCERT PDFs.'\n    : 'Namaste! Ask me any doubt from your NCERT books, like \"Why does a wire get hot when current flows?\", and I will answer from your textbook with the chapter and page. Say \"quiz me on electricity\" to practise.',\n  out_of_scope: 'I can only help with CBSE Class 9-10 studies: question papers, doubts from your NCERT books and practice quizzes. Try asking about a chapter, or say \"quiz me on Chapter 11\".',\n  unclear: 'I did not catch that. Tell me a class and subject, like \"Class 10 Maths, polynomials, 20 marks\", or ask a question like \"What is Ohm\\'s law?\".',\n  doubt: 'That looks like a question about the subject rather than a paper request. Ask it in the student doubt chat and I will answer it from the book.',\n};\nreturn [{\n  json: {\n    ok: true,\n    intent: j.intent,\n    mode: j.mode,\n    classifier: { by: j.classified_by || 'rules', laya: j.laya || null },\n    message: replies[j.intent] || replies.unclear,\n    ms: Date.now() - j.started,\n  },\n}];\n"
+      },
+      "id": "6d3efda3-18b4-42e3-a492-890933d537b7",
+      "name": "Canned reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b3aff510-d7b6-4770-a291-a61cc44afa45",
+      "name": "Respond · reply",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2040,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "pariksha/health",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "2870186e-eb8c-4273-a7c2-f427c870bc45",
+      "name": "Health webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -480,
+        760
+      ],
+      "webhookId": "14b4437e-1eb3-49ab-a3a2-16e460cc0e2e"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/health",
+        "options": {
+          "timeout": 4000
+        }
+      },
+      "id": "6672ed62-7b68-45e6-a383-1bd65517dd1e",
+      "name": "Ping Laya",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -240,
+        760
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst up = r && r.status === 'ok';\nreturn [{\n  json: {\n    ok: true,\n    n8n: 'up',\n    laya: up ? { status: 'ok', loaded: r.loaded || [], device: r.device || null } : { status: 'down', error: r?.error ? String(r.error.message || r.error).slice(0, 160) : 'not reachable' },\n    time: new Date().toISOString(),\n  },\n}];\n"
+      },
+      "id": "73c30faf-6dfb-4bc9-aae0-7e6a710dea54",
+      "name": "Health status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "7cb83173-1fbc-4fd5-ad69-deb25d3c86cc",
+      "name": "Respond · health",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        240,
+        760
+      ]
+    }
+  ],
+  "connections": {
+    "Chat webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Understand webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize request": {
+      "main": [
+        [
+          {
+            "node": "Layer 1 · rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Layer 1 · rules": {
+      "main": [
+        [
+          {
+            "node": "Rule matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rule matched?": {
+      "main": [
+        [
+          {
+            "node": "Intent · greeting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intent · unclear",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Layer 2 · Laya classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Layer 2 · Laya classifier": {
+      "main": [
+        [
+          {
+            "node": "Read Laya answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Laya answer": {
+      "main": [
+        [
+          {
+            "node": "Laya confident?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Laya confident?": {
+      "main": [
+        [
+          {
+            "node": "Route by intent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Layer 3 · LLM fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq · gpt-oss-20b": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Layer 3 · LLM fallback",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Extract paper fields (text to json)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by intent": {
+      "main": [
+        [
+          {
+            "node": "Intent · paper",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intent · practice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intent · doubt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intent · greeting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intent · off-topic",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intent · off-topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Layer 3 · LLM fallback": {
+      "main": [
+        [
+          {
+            "node": "Intent · paper",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intent · practice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intent · doubt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intent · greeting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intent · off-topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intent · paper": {
+      "main": [
+        [
+          {
+            "node": "Extract paper fields (text to json)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intent · practice": {
+      "main": [
+        [
+          {
+            "node": "Extract paper fields (text to json)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract paper fields (text to json)": {
+      "main": [
+        [
+          {
+            "node": "Parse fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse fields": {
+      "main": [
+        [
+          {
+            "node": "Respond · fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intent · doubt": {
+      "main": [
+        [
+          {
+            "node": "From student chat?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From student chat?": {
+      "main": [
+        [
+          {
+            "node": "Doubt prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Canned reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Doubt prompt": {
+      "main": [
+        [
+          {
+            "node": "RAG doubt agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RAG doubt agent": {
+      "main": [
+        [
+          {
+            "node": "Format answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format answer": {
+      "main": [
+        [
+          {
+            "node": "Respond · answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini · agent": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "RAG doubt agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq · gpt-oss-120b (fallback)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "RAG doubt agent",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Chat memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "RAG doubt agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search textbooks": {
+      "ai_tool": [
+        [
+          {
+            "node": "RAG doubt agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Search textbooks",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intent · greeting": {
+      "main": [
+        [
+          {
+            "node": "Canned reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intent · off-topic": {
+      "main": [
+        [
+          {
+            "node": "Canned reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intent · unclear": {
+      "main": [
+        [
+          {
+            "node": "Canned reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Canned reply": {
+      "main": [
+        [
+          {
+            "node": "Respond · reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Health webhook": {
+      "main": [
+        [
+          {
+            "node": "Ping Laya",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ping Laya": {
+      "main": [
+        [
+          {
+            "node": "Health status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Health status": {
+      "main": [
+        [
+          {
+            "node": "Respond · health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "description": "Website chat and paper requests: rules → Laya classifier → LLM fallback, then the matching handler."
+  },
+  "tags": []
+}

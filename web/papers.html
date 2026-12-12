@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pariksha — my papers</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="assets/pariksha.css">
+</head>
+<body class="teacher">
+
+<header class="app-header">
+  <div class="wrap-app header-row">
+    <a class="brand" href="index.html" aria-label="Pariksha home">
+      <span class="brand-mark" aria-hidden="true">प</span>
+      <span class="brand-name">PARIKSHA</span>
+    </a>
+    <nav class="app-nav" aria-label="Teacher">
+      <a class="nav-tab" href="teacher.html">New paper</a>
+      <a class="nav-tab" href="papers.html" aria-current="page">My papers</a>
+      <a class="nav-tab" href="upload.html">Upload PDF</a>
+    </nav>
+    <div class="header-tools">
+      <span class="status-pill is-wait"><span class="dot" aria-hidden="true"></span><span class="status-text">CHECKING…</span></span>
+      <span class="role-tag">TEACHER</span>
+      <a class="role-switch" href="student.html">STUDENT VIEW →</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap-app app-main">
+  <div class="row-between" style="align-items: flex-end">
+    <div>
+      <h1 class="page-title">My papers</h1>
+      <p style="margin-top: 12px; font-size: 18px">Saved on this device. Open one to edit or regenerate questions, or download the PDFs again.</p>
+    </div>
+    <a class="btn btn-dark" href="teacher.html">New paper →</a>
+  </div>
+  <div id="papers" class="cards-3" style="margin-top: 32px; gap: 28px"></div>
+</main>
+
+<script type="module" src="assets/papers.js"></script>
+</body>
+</html>

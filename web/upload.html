@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pariksha — upload PDFs</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="assets/pariksha.css">
+</head>
+<body class="teacher">
+
+<header class="app-header">
+  <div class="wrap-app header-row">
+    <a class="brand" href="index.html" aria-label="Pariksha home">
+      <span class="brand-mark" aria-hidden="true">प</span>
+      <span class="brand-name">PARIKSHA</span>
+    </a>
+    <nav class="app-nav" aria-label="Teacher">
+      <a class="nav-tab" href="teacher.html">New paper</a>
+      <a class="nav-tab" href="papers.html">My papers</a>
+      <a class="nav-tab" href="upload.html" aria-current="page">Upload PDF</a>
+    </nav>
+    <div class="header-tools">
+      <span class="status-pill is-wait"><span class="dot" aria-hidden="true"></span><span class="status-text">CHECKING…</span></span>
+      <span class="role-tag">TEACHER</span>
+      <a class="role-switch" href="student.html">STUDENT VIEW →</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap-app app-main">
+  <h1 class="page-title">Textbook library</h1>
+  <p style="margin-top: 12px; font-size: 18px; max-width: 760px">Upload NCERT chapter PDFs once. n8n splits them into passages, embeds them with Gemini and stores them in its vector store, so papers, doubts and practice all come from these pages.</p>
+
+  <div class="split" style="margin-top: 32px">
+    <div class="side">
+      <section class="card">
+        <h2 class="card-head">Add PDFs <span class="label" style="font-weight: 500">TEXT PDFs · NOT SCANS</span></h2>
+        <div class="card-body">
+          <label class="dropzone" id="drop" for="file-input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M12 20V8M6 13l6-6 6 6M4 4h16"/></svg>
+            <span class="display" style="font-size: 22px">Drop chapter PDFs here</span>
+            <span class="small">or click to choose. NCERT file names like <span class="mono">jesc111.pdf</span> fill in the class and chapter for you.</span>
+          </label>
+          <input id="file-input" type="file" accept="application/pdf,.pdf" multiple class="sr-only">
+          <div id="files" class="stack"></div>
+          <button id="upload-btn" class="btn btn-dark btn-lg" type="button" hidden>Add to library</button>
+          <p class="small muted">The text is read in your browser and only the text is sent to n8n.</p>
+        </div>
+      </section>
+      <section class="card" id="form-card" hidden>
+        <h2 class="card-head mono">OR UPLOAD STRAIGHT INTO N8N</h2>
+        <div class="card-body" style="gap: 12px">
+          <p class="small">The PDF library workflow also has its own n8n upload form, handy for big batches.</p>
+          <a id="form-link" class="btn btn-sm" href="#" target="_blank" rel="noopener">Open the n8n upload form →</a>
+        </div>
+      </section>
+    </div>
+
+    <div class="main">
+      <div class="row-between">
+        <h2 class="display" style="font-size: 28px">In your library</h2>
+        <div class="row">
+          <span id="totals" class="label"></span>
+          <button id="refresh-btn" class="btn btn-sm" type="button">Refresh</button>
+          <button id="reindex-btn" class="btn btn-sm" type="button" title="Rebuild the vector store from the saved PDFs">Re-index all</button>
+        </div>
+      </div>
+      <div class="table-card library">
+        <div class="table-grid">
+          <div class="t-row t-head"><span>DOCUMENT</span><span>CLASS · SUBJECT</span><span>PAGES</span><span>STATUS</span><span></span></div>
+          <div id="library-rows"><p class="empty">Loading…</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script type="module" src="assets/upload.js"></script>
+</body>
+</html>

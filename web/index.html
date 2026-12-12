@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pariksha — exam papers from the textbook</title>
+<meta name="description" content="Pariksha turns your NCERT PDFs into CBSE-pattern question papers with answer keys, answers student doubts from the book, and runs adaptive practice.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="assets/pariksha.css">
+<style>body { font-size: 17px; }</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="#top" aria-label="Pariksha home">
+      <span class="brand-mark" aria-hidden="true">प</span>
+      <span class="brand-name">PARIKSHA</span>
+    </a>
+    <nav class="main-nav" aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#subjects">Subjects</a>
+      <a href="#teachers">For teachers</a>
+      <a href="#students">For students</a>
+    </nav>
+    <a class="btn" href="upload.html">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M12 20V8M6 13l6-6 6 6M4 4h16"/></svg>
+      Upload your PDFs
+    </a>
+  </div>
+</header>
+
+<main>
+  <section id="top" class="hero grid-bg">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <span class="hero-badge">CBSE · CLASSES 9–10 · FROM YOUR NCERT PDFs</span>
+        <h1 class="hero-title">Exam papers from the textbook. Ready in a minute.</h1>
+        <p class="hero-lede">Upload your NCERT chapters once. Every question is written from those pages and tagged with the chapter and page it came from. Teachers get printable papers with answer keys. Students get doubts answered from the book and practice that adapts.</p>
+        <div class="row" style="gap: 16px">
+          <a class="btn btn-dark on-accent btn-lg" href="teacher.html">
+            Make a paper
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="square" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+          </a>
+          <a class="btn btn-lg" href="student.html">Ask a doubt</a>
+        </div>
+        <p class="hero-note">Prototype · Runs on n8n · No sign-in needed</p>
+      </div>
+
+      <div class="mock" aria-hidden="true">
+        <div class="mock-back"></div>
+        <div class="mock-card">
+          <div class="mock-meta"><span>CLASS 10 · SCIENCE</span><span>80 MARKS · 3 HRS</span></div>
+          <div class="display" style="font-size: 20px">Section A — Multiple choice</div>
+          <div class="stack" style="gap: 12px">
+            <div style="font-weight: 500">1. Which of these is the SI unit of electrical resistivity?</div>
+            <div class="mock-opts"><span>(a) Ω</span><span class="right">(b) Ω m</span><span>(c) Ω m⁻¹</span><span>(d) V A</span></div>
+            <div class="row" style="gap: 8px"><span class="tag dark">1 MARK</span><span class="tag easy">EASY</span><span class="tag">CH 11 · P. 173</span></div>
+          </div>
+          <div class="stack" style="gap: 12px; border-top: 2px dashed #111; padding-top: 16px">
+            <div style="font-weight: 500">2. Zinc granules react with dilute sulphuric acid. Write the balanced equation and name the gas evolved.</div>
+            <div class="row" style="gap: 8px"><span class="tag dark">2 MARKS</span><span class="tag medium">MEDIUM</span><span class="tag">CH 2 · P. 20</span></div>
+          </div>
+          <div class="sticker-round">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="square"><path d="M4 12.5l5 5L20 6.5"/></svg>
+            FROM THE<br>BOOK
+          </div>
+        </div>
+        <div class="sticker-note">Paper + answer key in one go</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="subject-strip">
+    <div class="row">
+      <span>MATHEMATICS</span><span class="sq">■</span>
+      <span>SCIENCE</span><span class="sq">■</span>
+      <span>SOCIAL SCIENCE</span><span class="sq">■</span>
+      <span>ENGLISH</span><span class="sq">■</span>
+      <span class="deva">हिन्दी</span>
+    </div>
+  </div>
+
+  <section id="how" class="wrap section-pad">
+    <div class="row-between" style="align-items: flex-end; gap: 16px; margin-bottom: 48px">
+      <h2 class="h2">How it works</h2>
+      <p style="max-width: 460px; font-size: 18px">An n8n workflow reads your request, searches the PDFs you uploaded, writes the paper in the CBSE pattern and builds the PDFs.</p>
+    </div>
+    <div class="cards-3">
+      <div class="step-card">
+        <span class="step-num" style="background: var(--accent)">01</span>
+        <h3>Say what you need</h3>
+        <p>Type it the way you would tell a colleague, in English or Hindi. The Laya classifier works out what you want and the form fills itself.</p>
+        <div class="quote-box">“80 marks, class 10 science, electricity and acids, medium”</div>
+      </div>
+      <div class="step-card">
+        <span class="step-num" style="background: var(--blue)">02</span>
+        <h3>We read your textbook</h3>
+        <p>Pariksha searches the NCERT chapters in your library and writes each question from those pages, with exact marks, question types and difficulty mix.</p>
+      </div>
+      <div class="step-card">
+        <span class="step-num" style="background: var(--green)">03</span>
+        <h3>Download paper + answer key</h3>
+        <p>Print-ready PDFs with marking points. Formulas and Devanagari render properly. Don’t like a question? Swap just that one.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="subjects" class="band-white">
+    <div class="wrap section-pad">
+      <h2 class="h2" style="margin-bottom: 12px">Every main NCERT book, Classes 9–10</h2>
+      <p style="margin-bottom: 48px; font-size: 18px">Upload a chapter PDF and it becomes searchable for papers, doubts and practice.</p>
+      <div class="subjects-grid">
+        <a class="subject-card" href="teacher.html?subject=Mathematics" style="background: var(--accent)"><span class="glyph" aria-hidden="true">∑</span><h3>Mathematics</h3><p>Mathematics (Class 9, Class 10)</p></a>
+        <a class="subject-card" href="teacher.html?subject=Science" style="background: var(--blue)"><span class="glyph" aria-hidden="true">⚗</span><h3>Science</h3><p>Science (Class 9, Class 10)</p></a>
+        <a class="subject-card" href="teacher.html?subject=Social%20Science" style="background: var(--orange)"><span class="glyph" aria-hidden="true">◎</span><h3>Social Science</h3><p>History, Geography, Political Science, Economics</p></a>
+        <a class="subject-card" href="teacher.html?subject=English" style="background: var(--green)"><span class="glyph" aria-hidden="true">Aa</span><h3>English</h3><p>Beehive, Moments, First Flight, Footprints without Feet</p></a>
+        <a class="subject-card" href="teacher.html?subject=Hindi" style="background: var(--white)"><span class="glyph deva" aria-hidden="true" style="font-size: 48px; line-height: 1.1">अ</span><h3>हिन्दी (Course A)</h3><p>क्षितिज, कृतिका</p></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section-pad dual">
+    <div id="teachers" class="dual-card">
+      <div class="dual-head" style="background: var(--ink); color: var(--white)">
+        <h2>For teachers</h2>
+        <span class="tag accent" style="border-color: var(--accent)">PAPERS + KEYS</span>
+      </div>
+      <ul class="feature-list">
+        <li><span class="tick" style="background: var(--accent)"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="square" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span><strong>Type it or fill the form.</strong> You see how your request was understood before anything is made.</span></li>
+        <li><span class="tick" style="background: var(--accent)"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="square" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span><strong>CBSE pattern by default.</strong> Sections, marks and question types add up to your total.</span></li>
+        <li><span class="tick" style="background: var(--accent)"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="square" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span><strong>Regenerate one question</strong> without touching the rest of the paper.</span></li>
+        <li><span class="tick" style="background: var(--accent)"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="square" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span><strong>Upload your own PDF.</strong> It is searchable within a minute and clearly labelled “Not NCERT”.</span></li>
+        <li><span class="tick" style="background: var(--accent)"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="square" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span><strong>Every paper saved</strong> under My papers on this device, ready to download again.</span></li>
+      </ul>
+      <a class="btn btn-accent" href="teacher.html">Make your first paper →</a>
+    </div>
+
+    <div id="students" class="dual-card">
+      <div class="dual-head" style="background: var(--blue); border-bottom: var(--line)">
+        <h2>For students</h2>
+        <span class="tag dark">DOUBTS + PRACTICE</span>
+      </div>
+      <ul class="feature-list">
+        <li><span class="tick" style="background: var(--blue)"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="square" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span><strong>Doubts answered from your book,</strong> with the chapter and page to read.</span></li>
+        <li><span class="tick" style="background: var(--blue)"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="square" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span><strong>Honest about the syllabus.</strong> If it is not in your uploaded books, it says so.</span></li>
+        <li><span class="tick" style="background: var(--blue)"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="square" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span><strong>Practice that adapts.</strong> Quizzes get harder as you get better.</span></li>
+        <li><span class="tick" style="background: var(--blue)"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="square" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span><strong>Weak-topic report</strong> that points to the exact pages to revise.</span></li>
+      </ul>
+      <a class="btn btn-blue" href="student.html">Ask your first doubt →</a>
+    </div>
+  </section>
+
+  <section class="band-dark">
+    <div class="wrap section-pad">
+      <h2 class="h2" style="margin-bottom: 48px; max-width: 760px">How we keep every question honest</h2>
+      <div class="trust-grid">
+        <div class="trust-card" style="background: var(--accent)"><span class="label">01 / SOURCED</span><p>Questions and answers come from passages of your uploaded PDFs, with the chapter and page.</p></div>
+        <div class="trust-card" style="background: var(--blue)"><span class="label">02 / CHECKED</span><p>A second AI model checks every MCQ has exactly one right answer. Sections follow a fixed blueprint, so the marks always add up.</p></div>
+        <div class="trust-card" style="background: var(--green)"><span class="label">03 / CLASSIFIED</span><p>Laya, an open-source intent classifier, reads every request. When it is unsure, an LLM classifier double-checks.</p></div>
+        <div class="trust-card" style="background: var(--orange)"><span class="label">04 / MARKED</span><p>Anything not found in your uploaded books is tagged “Not from your books”.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid-bg" style="background-color: var(--accent); border-bottom: var(--line)">
+    <div class="wrap section-pad stack" style="gap: 32px; align-items: flex-start">
+      <h2 class="hero-title" style="font-size: clamp(40px, 5.6vw, 76px); max-width: 900px">Your next paper is one sentence away.</h2>
+      <form class="cta-form" action="teacher.html" method="get">
+        <label for="cta-req" class="sr-only">Describe the paper you need</label>
+        <input id="cta-req" name="q" class="input" type="text" required placeholder="e.g. 40 marks, class 9 maths, polynomials, easy">
+        <button class="btn btn-dark on-accent btn-lg" type="submit">Generate →</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Back to top">
+      <span class="brand-mark" style="width: 36px; height: 36px; font-size: 20px" aria-hidden="true">प</span>
+      <span class="brand-name" style="font-size: 20px">PARIKSHA</span>
+    </a>
+    <nav class="main-nav" aria-label="Footer" style="flex-grow: 0">
+      <a href="teacher.html">Make a paper</a>
+      <a href="student.html">Ask a doubt</a>
+      <a href="practice.html">Practice</a>
+      <a href="upload.html">Library</a>
+    </nav>
+    <p class="footer-note">Prototype. Not affiliated with NCERT or CBSE. Textbook content belongs to NCERT.</p>
+  </div>
+</footer>
+</body>
+</html>

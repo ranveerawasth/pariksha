@@ -1,0 +1,301 @@
+{
+  "id": "PrkPracticeQuiz1",
+  "name": "Pariksha · Practice quiz",
+  "versionId": "7a850c5e-501f-47e2-a4b2-04bdd2bccedd",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pariksha/quiz",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "2f0e365c-860f-4332-a43d-75cfaf805867",
+      "name": "Quiz webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -200,
+        0
+      ],
+      "webhookId": "e6f70d38-4140-43f9-af5e-25c6dce8d3ac"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst SUBJECTS = ['Science', 'Mathematics', 'Social Science', 'English', 'Hindi'];\nconst cls = Number(b.class) === 9 ? 9 : 10;\nconst subject = SUBJECTS.includes(b.subject) ? b.subject : 'Science';\nconst chapter = b.chapter && b.chapter.name\n  ? { no: Number(b.chapter.no) || null, name: String(b.chapter.name).slice(0, 80), book: b.chapter.book ? String(b.chapter.book).slice(0, 40) : null }\n  : null;\nconst topic = String(b.topic || '').slice(0, 200).trim();\nconst count = Math.max(3, Math.min(10, Math.round(Number(b.count) || 10)));\nconst level = Math.max(400, Math.min(2400, Math.round(Number(b.level) || 1000)));\n// Higher level → harder mix (\"practice that adapts\").\nconst mix = level < 950 ? { easy: 60, medium: 30, hard: 10 } : level < 1150 ? { easy: 30, medium: 50, hard: 20 } : { easy: 10, medium: 50, hard: 40 };\nconst where = chapter ? `${chapter.book ? `${chapter.book} ` : ''}chapter ${chapter.no || ''} ${chapter.name}` : '';\nconst query = `Class ${cls} ${subject} ${where} ${topic}: key facts, concepts, numericals and examples`.replace(/\\s+/g, ' ').trim();\nreturn [{ json: { cls, subject, chapter, topic, count, level, mix, query, language: subject === 'Hindi' ? 'Hindi' : 'English', started: Date.now() } }];\n"
+      },
+      "id": "56d1bd87-7c43-437b-a068-e11cb87858ca",
+      "name": "Normalize quiz request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "load",
+        "memoryKey": {
+          "__rl": true,
+          "value": "pariksha_textbooks",
+          "mode": "id"
+        },
+        "prompt": "={{ $json.query }}",
+        "topK": 12,
+        "includeDocumentMetadata": true
+      },
+      "id": "767f2bbf-4cfb-4085-a5b6-20dc26be27ee",
+      "name": "Find passages (quiz)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        280,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "dd3c923b-4c3a-48c8-a67e-b543b0c3ad0f",
+      "name": "Gemini embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        300,
+        240
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "QYSFeFOQ1HttzI6e",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9\\u0900-\\u097f]+/g, ' ').trim();\n\nconst r = $('Normalize quiz request').first().json;\nconst seen = new Set();\nconst passages = [];\nconst ranked = $input.all()\n  .map((i) => ({ d: i.json.document, score: Number(i.json.score) || 0 }))\n  .filter((x) => x.d && x.d.pageContent)\n  .map((x) => ({ ...x, m: x.d.metadata || {} }))\n  .filter((x) => x.m.doc_id !== '__empty__' && (!x.m.subject || norm(x.m.subject) === norm(r.subject)) && (!x.m.class || Number(x.m.class) === r.cls))\n  .map((x) => ({ ...x, match: r.chapter && r.chapter.no && Number(x.m.chapter_no) === r.chapter.no ? 1 : 0 }))\n  .sort((a, b) => (b.match - a.match) || (b.score - a.score));\nfor (const x of ranked) {\n  const k = `${x.m.doc_id}|${x.m.page}|${x.d.pageContent.slice(0, 60)}`;\n  if (seen.has(k) || passages.length >= 8) continue;\n  seen.add(k);\n  passages.push({ ref: `P${passages.length + 1}`, doc_id: x.m.doc_id, title: x.m.title || '', chapter: [x.m.chapter_no ? `Ch ${x.m.chapter_no}` : '', x.m.chapter_name || ''].filter(Boolean).join(' '), page: Number(x.m.page) || null, text: x.d.pageContent.replace(/\\s+/g, ' ').trim() });\n}\nconst context = passages.map((p) => `[${p.ref}] ${p.chapter || p.title} · page ${p.page ?? '?'}\\n${p.text}`).join('\\n\\n');\nconst prompt = [\n  `CLASS: ${r.cls}`,\n  `SUBJECT: ${r.subject}`,\n  `CHAPTER: ${r.chapter ? `${r.chapter.book ? `${r.chapter.book} ` : ''}Ch ${r.chapter.no || ''} ${r.chapter.name}` : 'any'}`,\n  r.topic ? `TOPIC: ${r.topic}` : '',\n  `NUMBER OF QUESTIONS: ${r.count}`,\n  `STUDENT LEVEL: ${r.level} (1000 is average) → difficulty mix easy ${r.mix.easy}%, medium ${r.mix.medium}%, hard ${r.mix.hard}%`,\n  `LANGUAGE: ${r.language}`,\n  context ? `TEXTBOOK PASSAGES:\\n${context}` : 'TEXTBOOK PASSAGES: none found. Write from standard NCERT knowledge with \"from_book\": false and \"page\": null.',\n].filter(Boolean).join('\\n\\n');\nreturn [{ json: { prompt, passages: passages.map(({ text, ...p }) => p), docs: [...new Set(passages.map((p) => p.title || p.doc_id))] } }];\n"
+      },
+      "id": "fe33a8f0-9dd2-4c9a-a1f0-bea2ced5ff12",
+      "name": "Quiz context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "hasOutputParser": false,
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You write adaptive practice quizzes for CBSE Class 9-10 students from their textbook passages.\n\nRules:\n- Write exactly the requested number of multiple-choice questions on the requested chapter or topic, following the requested difficulty mix.\n- Base each question on the TEXTBOOK PASSAGES and give the passage's page in \"page\" with \"from_book\": true. If the passages do not cover enough, write from standard NCERT knowledge with \"from_book\": false and \"page\": null. Never invent page numbers.\n- Exactly 4 options, one correct. Distractors should be plausible common mistakes. Vary the position of the correct option.\n- \"explanation\": 1 to 3 sentences that teach why the answer is right.\n- \"topic\": the textbook section the question tests (a few words), used for the student's weak-topic report.\n- Plain Unicode notation (x², √2, Ω). Hindi in Devanagari when the language is Hindi.\n\nReturn ONLY this JSON, no markdown:\n{\"title\": \"Practice · Electricity\", \"questions\": [{\"q\": \"...\", \"options\": [\"...\", \"...\", \"...\", \"...\"], \"answer\": 1, \"explanation\": \"...\", \"difficulty\": \"easy\", \"topic\": \"Resistors in parallel\", \"page\": 182, \"from_book\": true}]}\n\"answer\" is the 0-based index of the correct option.",
+          "maxIterations": 1,
+          "returnIntermediateSteps": false,
+          "enableStreaming": false
+        }
+      },
+      "id": "0400d05f-3ed7-415a-a794-b1f70bd195a8",
+      "name": "Quiz writer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "maxTokensToSample": 8192,
+          "temperature": 0.6
+        }
+      },
+      "id": "393703ea-c850-4fa8-a12f-a02accd1a80f",
+      "name": "Groq · gpt-oss-120b",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        700,
+        240
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "lYba6NenJfA2hUy6",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "maxOutputTokens": 8192,
+          "temperature": 0.5
+        }
+      },
+      "id": "e3a285cd-b10b-4670-a9f1-03db029cb0e7",
+      "name": "Gemini · fallback",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        860,
+        300
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "QYSFeFOQ1HttzI6e",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function parseJson(raw) {\n  if (raw && typeof raw === 'object') return raw;\n  let s = String(raw ?? '').replace(/```(?:json)?/gi, '').trim();\n  const a = s.search(/[\\[{]/);\n  const b = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));\n  if (a < 0 || b <= a) return null;\n  s = s.slice(a, b + 1);\n  const attempts = [\n    (x) => x,\n    (x) => x.replace(/,(\\s*[}\\]])/g, '$1'),\n    (x) => x.replace(/[\\r\\n]+/g, ' ').replace(/\\\\(?![\\/u\"bfnrt\\\\])/g, '\\\\\\\\').replace(/,(\\s*[}\\]])/g, '$1'),\n  ];\n  for (const fix of attempts) {\n    try { return JSON.parse(fix(s)); } catch (e) { /* try the next repair */ }\n  }\n  return null;\n}\n\nconst r = $('Normalize quiz request').first().json;\nconst ctx = $('Quiz context').first().json;\nconst out = parseJson($input.first().json.output) || {};\nconst byPage = new Map((ctx.passages || []).filter((p) => p.page).map((p) => [Number(p.page), p]));\nconst questions = (Array.isArray(out.questions) ? out.questions : []).map((q) => {\n  const options = (Array.isArray(q.options) ? q.options : []).map((o) => String(o).replace(/^\\s*\\(?[a-dA-D][).]\\s+/, '').trim()).filter(Boolean).slice(0, 4);\n  let answer = q.answer;\n  if (typeof answer === 'string' && /^[a-d]$/i.test(answer.trim())) answer = 'abcd'.indexOf(answer.trim().toLowerCase());\n  answer = Number(answer);\n  const page = Number(q.page) || null;\n  const p = page ? byPage.get(page) : null;\n  const fromBook = q.from_book !== false && Boolean(p);\n  const diff = String(q.difficulty || '').toLowerCase();\n  return {\n    q: String(q.q || q.question || '').trim(),\n    options,\n    answer,\n    explanation: String(q.explanation || '').trim(),\n    difficulty: ['easy', 'medium', 'hard'].includes(diff) ? diff : 'medium',\n    topic: String(q.topic || (r.chapter && r.chapter.name) || r.topic || '').slice(0, 80),\n    page: fromBook ? page : null,\n    source: fromBook ? { doc_id: p.doc_id, title: p.title, chapter: p.chapter } : null,\n    from_book: fromBook,\n  };\n}).filter((q) => q.q && q.options.length === 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4);\nif (!questions.length) return [{ json: { ok: false, error: 'Could not build a quiz this time. Please try again.' } }];\nreturn [{\n  json: {\n    ok: true,\n    title: String(out.title || `Practice · ${(r.chapter && r.chapter.name) || r.subject}`).slice(0, 80),\n    class: r.cls,\n    subject: r.subject,\n    chapter: r.chapter,\n    topic: r.topic,\n    level: r.level,\n    questions: questions.slice(0, r.count),\n    stats: { passages: ctx.passages.length, docs: ctx.docs },\n    ms: Date.now() - r.started,\n  },\n}];\n"
+      },
+      "id": "d7c0feb9-9116-49ba-a914-d9d0b1a2ff1f",
+      "name": "Parse quiz",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "66ae37b6-7ee5-4b32-a90b-8373281cffc7",
+      "name": "Respond · quiz",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Quiz webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize quiz request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize quiz request": {
+      "main": [
+        [
+          {
+            "node": "Find passages (quiz)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find passages (quiz)": {
+      "main": [
+        [
+          {
+            "node": "Quiz context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quiz context": {
+      "main": [
+        [
+          {
+            "node": "Quiz writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quiz writer": {
+      "main": [
+        [
+          {
+            "node": "Parse quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse quiz": {
+      "main": [
+        [
+          {
+            "node": "Respond · quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Find passages (quiz)",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq · gpt-oss-120b": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Quiz writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini · fallback": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Quiz writer",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "description": "Adaptive MCQ practice for students, written from the uploaded textbook PDFs."
+  },
+  "tags": []
+}

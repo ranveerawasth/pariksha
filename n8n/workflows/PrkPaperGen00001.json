@@ -1,0 +1,1460 @@
+{
+  "id": "PrkPaperGen00001",
+  "name": "Pariksha · Paper generator (web)",
+  "versionId": "68bc0db7-c6ba-4048-a257-71bbce9e3ffd",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## From the Telegram automation\nTelegram Trigger → **Paper webhook** (website).\n\"best searcher\" agent (Llama 4 Scout, now shut down on Groq) → **Pick best source** code with the same rules.\nNew: textbook passages from the RAG store feed the generator, and each question cites its page.\nTelegram \"Send a document\" → **JSON response** with both PDFs (base64).",
+        "height": 220,
+        "width": 760,
+        "color": 5
+      },
+      "id": "25f0ef8f-aa71-462a-a7a0-c08e01ed9e20",
+      "name": "Note · lineage",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -420,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pariksha/paper",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "1f1cbbbd-9a76-452b-a85c-5a1bc9a4063e",
+      "name": "Paper webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -420,
+        0
+      ],
+      "webhookId": "4fcf8b62-ddbf-4e4b-a5fd-d3f781c0a006"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst SUBJECTS = ['Science', 'Mathematics', 'Social Science', 'English', 'Hindi'];\nconst cls = Number(b.class) === 9 ? 9 : (Number(b.class) === 10 ? 10 : null);\nconst subject = SUBJECTS.includes(b.subject) ? b.subject : null;\nconst chapters = (Array.isArray(b.chapters) ? b.chapters : []).slice(0, 14).filter((c) => c && c.name)\n  .map((c) => ({ no: Number(c.no) || null, name: String(c.name).slice(0, 80), book: c.book ? String(c.book).slice(0, 40) : null }));\nconst topics = String(b.topics || '').slice(0, 300).trim();\nconst marks = Math.max(10, Math.min(100, Math.round(Number(b.marks) || 80)));\nconst m = b.mix || {};\nlet mix = { easy: Number(m.easy) || 0, medium: Number(m.medium) || 0, hard: Number(m.hard) || 0 };\nconst sum = mix.easy + mix.medium + mix.hard;\nmix = sum > 0 ? { easy: Math.round((mix.easy * 100) / sum), medium: Math.round((mix.medium * 100) / sum), hard: 0 } : { easy: 30, medium: 50, hard: 0 };\nmix.hard = 100 - mix.easy - mix.medium;\nconst defaultTime = marks >= 70 ? '3 hours' : marks >= 50 ? '2 hours' : marks >= 30 ? '1 hour' : '40 minutes';\nlet error = null;\nif (!cls) error = 'Pick Class 9 or Class 10.';\nelse if (!subject) error = 'Pick a subject.';\nelse if (!chapters.length && !topics) error = 'Pick at least one chapter or type the topics to cover.';\nconst o = b.options || {};\nconst settings = {\n  board: 'CBSE', class: cls, subject, chapters, topics, marks,\n  time: String(b.time || defaultTime).slice(0, 30),\n  difficulty: ['easy', 'medium', 'hard'].includes(b.difficulty) ? b.difficulty : 'medium',\n  mix,\n  options: { cbse_pattern: o.cbse_pattern !== false, case_based: o.case_based !== false, research_online: o.research_online === true },\n  title: String(b.title || '').slice(0, 100).trim(),\n  request: String(b.request || '').slice(0, 600).trim(),\n  language: subject === 'Hindi' || b.language === 'Hindi' ? 'Hindi' : 'English',\n  avoid: (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 25).map((s) => String(s).slice(0, 120)),\n};\n// Exact section blueprint (CBSE 2024-25 pattern scaled to the target), so the marks always add up.\nconst languages = subject === 'English' || subject === 'Hindi';\nconst base = languages\n  ? [['A', 'Reading', 25], ['B', 'Writing and grammar', 25], ['C', 'Literature', 50]]\n  : [['A', 'Multiple choice and assertion-reason', 20, 1, 'mcq'], ['B', 'Very short answer', 5, 2, 'very_short'], ['C', 'Short answer', 6, 3, 'short'], ['D', 'Long answer', 4, 5, 'long'], ['E', settings.options.case_based ? 'Case-based' : 'Long answer', 3, 4, settings.options.case_based ? 'case_study' : 'long']];\nlet blueprint;\nif (languages) {\n  let left = marks;\n  blueprint = base.map(([letter, title, share], i) => {\n    const m = i === base.length - 1 ? left : Math.round((marks * share) / 100);\n    left -= m;\n    return { section: `Section ${letter}`, title, marks: m };\n  });\n} else {\n  const rows = base.map(([letter, title, count, each, type]) => ({ letter, title, each, type, count: Math.round((count * marks) / 80) }));\n  const total = () => rows.reduce((n, r) => n + r.count * r.each, 0);\n  rows[0].count += marks - total();\n  while (rows[0].count < 2) {\n    const drop = [...rows].slice(1).reverse().find((r) => r.count > 0);\n    if (!drop) break;\n    drop.count -= 1;\n    rows[0].count += drop.each;\n  }\n  let next = 1;\n  blueprint = rows.filter((r) => r.count > 0).map((r) => {\n    const from = next;\n    const to = next + r.count - 1;\n    next = to + 1;\n    const ar = r.type === 'mcq' ? Math.round(r.count * 0.1) : 0;\n    const types = r.type === 'mcq'\n      ? (ar ? `Q${from}–Q${to - ar} MCQ, Q${to - ar + 1}–Q${to} assertion-reason` : `Q${from}–Q${to} MCQ`)\n      : r.type === 'case_study' ? 'case studies with sub-parts 1 + 1 + 2' : r.type.replace('_', ' ');\n    return { section: `Section ${r.letter}`, title: r.title, count: r.count, each: r.each, marks: r.count * r.each, types, from, to };\n  });\n}\nsettings.blueprint = settings.options.cbse_pattern ? blueprint : null;\nconst now = new Date();\nconst y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;\nconst search_query = `CBSE Class ${cls} ${subject} sample question paper marking scheme ${y}-${String(y + 1).slice(2)} filetype:pdf`;\nreturn [{ json: { settings, error, search_query, started: Date.now() } }];\n"
+      },
+      "id": "db599a1d-6ac8-49ce-a194-d0d37cc47f5e",
+      "name": "Normalize settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "573cc960-b984-4806-a08f-a0500ba2b16c",
+              "leftValue": "={{ !$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "494ce2a7-e88d-414b-a8dc-c8767f490813",
+      "name": "Settings valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        60,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: false, error: $input.first().json.error } }];\n"
+      },
+      "id": "a196e177-7b94-4e26-ae38-1468c38f03f8",
+      "name": "Bad request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "74461d72-c402-4ec3-a955-d92a398a9d35",
+      "name": "Respond · bad request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        540,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { settings } = $input.first().json;\nconst base = `Class ${settings.class} ${settings.subject}`;\nconst label = (c) => (c.book ? `${c.book} chapter ${c.no} ${c.name}` : `chapter ${c.no} ${c.name}`);\nlet queries = settings.chapters.map((c) => ({\n  query: `${base} ${label(c)}: key concepts, definitions, laws, formulas, examples and activities${settings.topics ? `; ${settings.topics}` : ''}`,\n  chapter: c,\n}));\nif (!queries.length) {\n  queries = settings.topics.split(/[,;]+/).map((t) => t.trim()).filter(Boolean).slice(0, 4).map((t) => ({ query: `${base}: ${t}`, chapter: null }));\n}\nreturn queries.map((q) => ({ json: q }));\n"
+      },
+      "id": "c96807ee-c6d0-4ed5-a346-47e5ec267238",
+      "name": "Chapter queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "load",
+        "memoryKey": {
+          "__rl": true,
+          "value": "pariksha_textbooks",
+          "mode": "id"
+        },
+        "prompt": "={{ $json.query }}",
+        "topK": 8,
+        "includeDocumentMetadata": true
+      },
+      "id": "d98bb0c8-994d-47db-aefd-8931c3042d02",
+      "name": "Find textbook passages",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        540,
+        -20
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "dc40bea1-9167-4eed-a2bc-423757a94561",
+      "name": "Gemini embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        560,
+        220
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "QYSFeFOQ1HttzI6e",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9\\u0900-\\u097f]+/g, ' ').trim();\n\nconst settings = $('Normalize settings').first().json.settings;\nconst queries = $('Chapter queries').all().map((i) => i.json);\n// Keeps the generator's prompt under ~7K tokens: Groq's free tier rejects gpt-oss requests above 8K tokens/minute.\nconst MAX_PER_QUERY = 6;\nconst MAX_CHARS = 10000;\nconst subjectOk = (m) => !m.subject || norm(m.subject) === norm(settings.subject);\nconst classOk = (m) => !m.class || Number(m.class) === Number(settings.class);\nconst TOP_K = 8; // must match \"Find textbook passages\"\nconst groups = queries.map(() => []);\nconst seen = new Set();\n$input.all().forEach((item, idx) => {\n  const d = item.json.document;\n  if (!d || !d.pageContent) return;\n  const m = d.metadata || {};\n  if (m.doc_id === '__empty__' || !subjectOk(m) || !classOk(m)) return;\n  const k = `${m.doc_id}|${m.page}|${d.pageContent.slice(0, 80)}`;\n  if (seen.has(k)) return;\n  seen.add(k);\n  // Assign the passage to the chapter it belongs to; fall back to the query that fetched it.\n  let q = queries.findIndex((x) => x.chapter && x.chapter.no && Number(m.chapter_no) === Number(x.chapter.no)\n    && (!x.chapter.book || !m.book || x.chapter.book === m.book));\n  const chapterMatch = q >= 0 ? 1 : 0;\n  if (q < 0) {\n    const pi = Array.isArray(item.pairedItem) ? item.pairedItem[0] : item.pairedItem;\n    q = pi && typeof pi.item === 'number' && groups[pi.item] ? pi.item : Math.min(groups.length - 1, Math.floor(idx / TOP_K));\n  }\n  groups[q].push({ d, m, score: Number(item.json.score) || 0, chapterMatch });\n});\nconst sorted = groups.map((g) => g.sort((a, b) => (b.chapterMatch - a.chapterMatch) || (b.score - a.score)).slice(0, MAX_PER_QUERY));\nconst passages = [];\nlet chars = 0;\nfor (let r = 0; r < MAX_PER_QUERY; r++) {\n  for (const g of sorted) {\n    const x = g[r];\n    if (!x || chars > MAX_CHARS) continue;\n    const text = x.d.pageContent.replace(/\\s+/g, ' ').trim();\n    chars += text.length;\n    passages.push({\n      ref: `P${passages.length + 1}`, doc_id: x.m.doc_id, title: x.m.title || x.m.filename || '',\n      chapter: [x.m.chapter_no ? `Ch ${x.m.chapter_no}` : '', x.m.chapter_name || ''].filter(Boolean).join(' '),\n      page: Number(x.m.page) || null, book_type: x.m.book_type || 'ncert', text,\n    });\n  }\n}\nconst context = passages.map((p) => `[${p.ref}] ${p.chapter || p.title} · page ${p.page ?? '?'}${p.book_type === 'other' ? ' · not NCERT' : ''}\\n${p.text}`).join('\\n\\n');\nconst docs = [...new Set(passages.map((p) => p.title || p.doc_id))];\nreturn [{ json: { settings, context, passages: passages.map(({ text, ...p }) => p), stats: { passages: passages.length, docs } } }];\n"
+      },
+      "id": "ad3bba2e-ac07-424d-a871-1fdd5e103120",
+      "name": "Build textbook context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0f5256cd-28f8-42c1-a0dc-637afad66065",
+              "leftValue": "={{ $json.settings.options.research_online === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "3016e42e-61f3-4b8a-aad4-d995f16206f5",
+      "name": "Research pattern online?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://google.serper.dev/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ q: $('Normalize settings').first().json.search_query, num: 10 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "88af1227-076c-473a-a56d-0b25832c0a31",
+      "name": "search syllabus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        -200
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PrkSerperHeader1",
+          "name": "Serper API (Pariksha)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Same selection rules the old \"best searcher\" agent followed, done in code.\nconst res = $input.first().json;\nconst settings = $('Normalize settings').first().json.settings;\nconst organic = Array.isArray(res.organic) ? res.organic : [];\nconst subject = settings.subject.toLowerCase().split(' ')[0];\nconst indexPage = /download subject ?wise|all subjects|academics unit home|list of papers|download here/i;\nconst tier1 = /(cbseacademic\\.nic\\.in|cbse\\.gov\\.in|ncert\\.nic\\.in)/i;\nconst tier2 = /(jagranjosh\\.com|aglasem\\.com|selfstudys\\.com|learncbse\\.in)/i;\nconst tier3 = /(byjus\\.com|toppr\\.com|vedantu\\.com)/i;\nconst scored = organic.map((r) => {\n  const url = String(r.link || '');\n  const text = `${r.title || ''} ${r.snippet || ''}`;\n  let score = 0;\n  if (/\\.pdf($|\\?)|\\/pdf\\//i.test(url)) score += 4;\n  if (/sqp|sample|blue ?print|marking/i.test(url + text)) score += 2;\n  if (text.toLowerCase().includes(subject) || url.toLowerCase().includes(subject.slice(0, 4))) score += 2;\n  if (tier1.test(url)) score += 4; else if (tier2.test(url)) score += 1;\n  if (tier3.test(url)) score -= 3;\n  if (indexPage.test(text)) score -= 5;\n  return { url, title: r.title || '', score };\n}).sort((a, b) => b.score - a.score);\nconst best = scored[0] && scored[0].score >= 6 ? scored[0] : null;\nreturn [{ json: { url: best ? best.url : null, title: best ? best.title : null, candidates: scored.slice(0, 5) } }];\n"
+      },
+      "id": "0ff41552-f023-45d6-a679-a29a1c62c3ec",
+      "name": "Pick best source",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "922d0ed6-bd61-4e43-a961-a1fae26ccac2",
+              "leftValue": "={{ !!$json.url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "fdc00527-d370-4447-ac9a-6633e061437e",
+      "name": "Has source?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1720,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://r.jina.ai/{{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Return-Format",
+              "value": "markdown"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "d00187a1-f5ae-4e7b-a806-46579f28e86a",
+      "name": "text extractor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1940,
+        -300
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PrkJinaHeader001",
+          "name": "Jina Reader (Pariksha)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const src = $('Pick best source').first().json;\nconst r = $input.first().json;\nconst text = typeof r.data === 'string' ? r.data : '';\nconst keep = /(section|marks?\\b|mcq|multiple choice|questions?|case[- ]based|competency|assertion|internal choice|very short|short answer|long answer|blue ?print|weightage|unit)/i;\nlet notes = '';\nfor (const line of text.split('\\n').map((l) => l.trim())) {\n  if (!line || line.length > 400 || !keep.test(line)) continue;\n  if (notes.length + line.length > 2000) break;\n  notes += `${line}\\n`;\n}\nnotes = notes.trim();\nreturn [{ json: { pattern_notes: notes || null, pattern_source: notes ? src.url : null } }];\n"
+      },
+      "id": "f0c8c52a-ace5-4f14-a55a-db43587323b4",
+      "name": "Pattern notes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { settings } = $('Normalize settings').first().json;\nconst ctx = $('Build textbook context').first().json;\nconst pattern = $('Pattern notes').isExecuted ? $('Pattern notes').first().json : null;\nconst chapterNames = settings.chapters.map((c) => (c.book ? `${c.book} Ch ${c.no} ${c.name}` : `Ch ${c.no} ${c.name}`)).join('; ');\nconst lines = [\n  `BOARD: ${settings.board}`,\n  `CLASS: ${settings.class}`,\n  `SUBJECT: ${settings.subject}`,\n  `CHAPTERS: ${chapterNames || 'not specified'}`,\n  `FOCUS TOPICS: ${settings.topics || 'none'}`,\n  `TARGET MARKS: ${settings.marks}`,\n  `TIME: ${settings.time}`,\n  `DIFFICULTY MIX (share of marks): easy ${settings.mix.easy}%, medium ${settings.mix.medium}%, hard ${settings.mix.hard}%`,\n  `FOLLOW CBSE SECTION PATTERN: ${settings.options.cbse_pattern ? 'yes' : 'no'}`,\n  `INCLUDE CASE-BASED QUESTIONS: ${settings.options.case_based ? 'yes' : 'no'}`,\n  `LANGUAGE OF THE PAPER: ${settings.language}`,\n  `TITLE: ${settings.title || 'write a short title'}`,\n];\nlet check = `The marks must add up to exactly ${settings.marks}.`;\nif (settings.blueprint) {\n  const rows = settings.blueprint.map((b) => (b.count\n    ? `- ${b.section} (${b.title}): Q${b.from}–Q${b.to}, exactly ${b.count} question${b.count > 1 ? 's' : ''} × ${b.each} mark${b.each > 1 ? 's' : ''} = ${b.marks} marks [${b.types}]`\n    : `- ${b.section} (${b.title}): ${b.marks} marks`));\n  lines.push(`BLUEPRINT — follow it exactly, it already adds up to ${settings.marks} marks:\\n${rows.join('\\n')}`);\n  const last = settings.blueprint[settings.blueprint.length - 1];\n  if (last.to) check = `Write every question from Q1 to Q${last.to}; the marks must add up to exactly ${settings.marks}.`;\n}\nif (settings.request) lines.push(`TEACHER'S REQUEST: \"${settings.request}\"`);\nif (settings.avoid.length) lines.push(`DO NOT REPEAT THESE RECENTLY USED QUESTIONS:\\n- ${settings.avoid.join('\\n- ')}`);\nif (pattern && pattern.pattern_notes) lines.push(`BOARD PATTERN NOTES (from ${pattern.pattern_source}):\\n${pattern.pattern_notes}`);\nlines.push(ctx.context\n  ? `TEXTBOOK PASSAGES:\\n${ctx.context}`\n  : 'TEXTBOOK PASSAGES: none found in the library. Write from standard NCERT knowledge and mark every question \"from_book\": false.');\nlines.push(`TASK: Write the full paper and its answer key as JSON. ${check}`);\nreturn [{ json: { prompt: lines.join('\\n\\n') } }];\n"
+      },
+      "id": "58005484-790d-4c8f-a99a-ad71cb6e0151",
+      "name": "Assemble prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2380,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "hasOutputParser": false,
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are an expert exam architect for CBSE schools (Classes 9 and 10). You write a complete question paper and its answer key from the textbook passages you are given.\n\n### 1. SOURCES (most important)\n- TEXTBOOK PASSAGES are labelled [P1], [P2] ... with chapter and page. Write every question you can from these passages: use their facts, terms, examples, numbers and activities.\n- For each such question set \"from_book\": true and \"source\": {\"ref\": \"P3\", \"page\": 173} for the passage you used.\n- If the passages do not cover what you must ask, or there are no passages, write from standard NCERT knowledge for that class, and set \"from_book\": false and \"source\": null. Never invent page numbers.\n- Do not copy NCERT exercise questions word for word; rephrase them or build new questions from the content.\n\n### 2. PATTERN (internal database, CBSE 2024-25)\n#### CBSE CLASS 10 and CLASS 9 — Mathematics, Science, Social Science (80 marks, 3 hours)\n- Section A: 20 marks — 20 questions of 1 mark (18 MCQs + 2 Assertion-Reason).\n- Section B: 10 marks — 5 very short answer questions of 2 marks.\n- Section C: 18 marks — 6 short answer questions of 3 marks.\n- Section D: 20 marks — 4 long answer questions of 5 marks.\n- Section E: 12 marks — 3 case-based questions of 4 marks, sub-parts 1 + 1 + 2.\n- Social Science may use a map-based question (for example 5 marks) inside Section E instead of one case study.\n\n#### CBSE CLASS 10 and CLASS 9 — English / Hindi (80 marks, 3 hours)\n- Section A, Reading (20 marks): two unseen passages of 10 marks each (MCQ and very short answers).\n- Section B, Grammar and Writing (20 marks): grammar items (gap filling, editing, transformation) and writing tasks (letter, article, notice or report, 5 marks each).\n- Section C, Literature (40 marks): extract-based questions from prose and poetry, short answers (2-3 marks), long answers (character sketch or theme, 5-6 marks).\n- Passages and writing prompts you write yourself are not from the uploaded books: mark them \"from_book\": false.\n- If BOARD PATTERN NOTES from an official sample paper are provided and they clearly describe this subject's sections, follow them instead.\n- SCALING: if TARGET MARKS differ from the pattern total, keep the sections and scale the number of questions so the total is exactly the target. Do not stop or ask questions.\n- If \"Follow CBSE section pattern\" is no, use simple sections by question type that still add up to the target.\n- If \"Include case-based questions\" is no, replace case-based questions with long answer questions of the same marks.\n\n### 3. DIFFICULTY\nTag every question \"easy\", \"medium\" or \"hard\" and match the requested mix by marks (within 10%).\n- easy: direct recall, definitions, textbook statements.\n- medium: standard board-level understanding and application.\n- hard: competency-based: combine concepts, multi-step numericals, data or diagram interpretation, \"why/how\" reasoning; MCQ options close together; case studies with a twist or extra information.\n\n### 4. MARKS MUST ADD UP\nThe sum of all question marks must equal TARGET MARKS exactly. When a BLUEPRINT is given, write exactly the question numbers it lists in each section, no fewer. Before you answer, count the questions and add the marks section by section, and fix any mismatch.\n\n### 4b. MCQ QUALITY\nEvery MCQ has exactly one correct option. Check each distractor is definitely wrong: watch for synonyms, equivalent units, and other substances, devices or processes that would also fit the question. Assertion-reason questions use the four standard CBSE options.\n\n### 5. ANSWER KEY\nEvery question has \"solution\" (a complete model answer) and \"marking_points\" (CBSE style, for example \"Correct formula H = I²Rt (1)\") whose marks add up to the question's marks. MCQs and assertion-reason questions have \"correct_option\" as a letter \"a\" to \"d\". Case-based questions put their parts in \"sub_questions\" with their own marks and solutions.\n\n### 6. FORMAT\n- Write maths and science notation in plain Unicode: x², √2, ½, ×, ÷, Ω, °, →, ⇌, H₂SO₄. Use LaTeX only for complex fractions, wrapped in \\( \\).\n- Hindi papers are written in Devanagari.\n- JSON rules: escape double quotes inside strings as \\\", use \\n for line breaks inside strings, no trailing commas, no comments.\n\n### 7. OUTPUT — pure JSON only, no markdown fences:\n{\"exam_meta\": {\"board\": \"CBSE\", \"class\": \"10\", \"subject\": \"Science\", \"title\": \"Unit test — Electricity\", \"chapters\": [\"Ch 11 Electricity\"], \"total_marks\": 80, \"time\": \"3 hours\", \"general_instructions\": [\"All questions are compulsory.\", \"...\"]},\n \"sections\": [\n  {\"name\": \"Section A\", \"title\": \"Multiple choice questions · 1 mark each\", \"questions\": [\n   {\"no\": 1, \"type\": \"mcq\", \"text\": \"Which of these is the SI unit of resistivity?\", \"options\": [\"Ω\", \"Ω m\", \"Ω m⁻¹\", \"V A\"], \"correct_option\": \"b\", \"marks\": 1, \"difficulty\": \"easy\", \"chapter\": \"Ch 11 Electricity\", \"topic\": \"Resistivity\", \"from_book\": true, \"source\": {\"ref\": \"P2\", \"page\": 173}, \"solution\": \"Resistivity ρ = RA/l, so its unit is Ω m.\", \"marking_points\": [\"(b) Ω m (1)\"]}]},\n  {\"name\": \"Section E\", \"title\": \"Case-based questions · 4 marks each\", \"questions\": [\n   {\"no\": 36, \"type\": \"case_study\", \"text\": \"A 100-150 word case...\", \"marks\": 4, \"difficulty\": \"medium\", \"chapter\": \"Ch 11 Electricity\", \"topic\": \"Electric power\", \"from_book\": true, \"source\": {\"ref\": \"P5\", \"page\": 180}, \"solution\": \"\", \"marking_points\": [], \"sub_questions\": [{\"no\": \"i\", \"text\": \"...\", \"marks\": 1, \"solution\": \"...\"}, {\"no\": \"ii\", \"text\": \"...\", \"marks\": 1, \"solution\": \"...\"}, {\"no\": \"iii\", \"text\": \"...\", \"marks\": 2, \"solution\": \"...\"}]}]}]}\nQuestion types: mcq, assertion_reason, very_short, short, long, case_study, map.",
+          "maxIterations": 1,
+          "returnIntermediateSteps": false,
+          "enableStreaming": false
+        }
+      },
+      "id": "7c9abd85-d256-4e42-a02d-c203eedf0cf9",
+      "name": "Paper generator",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        2620,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "maxTokensToSample": 64000,
+          "temperature": 0.5
+        }
+      },
+      "id": "5f6666b8-c923-44f8-a7cb-c9cc605c5c5c",
+      "name": "Groq · gpt-oss-120b",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        2540,
+        240
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "lYba6NenJfA2hUy6",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "maxOutputTokens": 65536,
+          "temperature": 0.4
+        }
+      },
+      "id": "080c9343-279e-4ac1-a566-f47555f4c3a3",
+      "name": "Gemini · fallback",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2700,
+        360
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "QYSFeFOQ1HttzI6e",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function paperToHtml(paper, answerKey) {\n  const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n  const text = (v) => esc(v).replace(/\\n/g, '<br>');\n  const meta = paper.exam_meta || {};\n  const sections = Array.isArray(paper.sections) ? paper.sections : [];\n  const letters = 'abcdefghij';\n  const optionLetter = (q) => {\n    const c = String(q.correct_option ?? '').trim();\n    if (/^[A-Ja-j]$/.test(c)) return c.toLowerCase();\n    const idx = (q.options || []).findIndex((o) => String(o).trim() === c);\n    return idx >= 0 ? letters[idx] : '';\n  };\n  const where = (q) => [q.chapter, q.topic, q.source && q.source.page ? `p. ${q.source.page}` : '']\n    .filter(Boolean).join(' · ');\n\n  const parts = [];\n  parts.push(`<!doctype html><html lang=\"${/[ऀ-ॿ]/.test(JSON.stringify(paper)) ? 'hi' : 'en'}\"><head><meta charset=\"utf-8\">\n<title>${esc(meta.title || `${meta.subject || ''} paper`)}${answerKey ? ' — answer key' : ''}</title>\n<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;700&display=swap\">\n<style>\n  @page { size: A4; margin: 14mm 14mm 16mm; }\n  * { box-sizing: border-box; }\n  body { margin: 0; color: #000; font: 12pt/1.45 'Times New Roman', 'Noto Serif Devanagari', serif; }\n  .head { text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 12px; }\n  .board { font-size: 11pt; letter-spacing: .12em; text-transform: uppercase; }\n  .title { font-size: 18pt; font-weight: bold; margin: 4px 0; ${answerKey ? 'color: #b00020;' : ''} }\n  .meta { display: flex; justify-content: space-between; font-weight: bold; margin-top: 8px; font-size: 11.5pt; }\n  .who { display: flex; gap: 24px; margin: 10px 0 4px; font-size: 11pt; }\n  .who span { flex: 1; border-bottom: 1px solid #000; padding-bottom: 2px; }\n  .instructions { font-size: 10.5pt; margin: 8px 0 4px; }\n  .instructions ol { margin: 4px 0 0 18px; padding: 0; }\n  .section { text-align: center; font-weight: bold; margin: 18px 0 10px; padding: 3px 0; border-top: 1px solid #000; border-bottom: 1px solid #000; }\n  .section small { display: block; font-weight: normal; font-style: italic; font-size: 10.5pt; }\n  .q { display: flex; gap: 8px; margin-bottom: 11px; break-inside: avoid; }\n  .no { width: 30px; flex-shrink: 0; font-weight: bold; }\n  .body { flex-grow: 1; min-width: 0; text-align: justify; }\n  .marks { width: 34px; flex-shrink: 0; text-align: right; font-weight: bold; }\n  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; margin: 4px 0 0 4px; }\n  .right { font-weight: bold; text-decoration: underline; }\n  .sub { margin: 4px 0 0 12px; }\n  .sub div { margin-top: 3px; }\n  .ans { margin-top: 5px; padding: 6px 9px; border: 1px solid #555; background: #f4f4f4; font-size: 11pt; }\n  .ans ul { margin: 3px 0 0 16px; padding: 0; }\n  .tagline { font-size: 9pt; color: #444; margin-top: 3px; font-style: italic; }\n  .end { text-align: center; margin-top: 18px; font-weight: bold; }\n</style>\n<script>window.MathJax = { tex: { inlineMath: [['\\\\\\\\(', '\\\\\\\\)']] }, svg: { fontCache: 'global' } };</script>\n<script async src=\"https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js\"></script>\n</head><body>`);\n\n  parts.push(`<div class=\"head\">\n  <div class=\"board\">${esc(meta.board || 'CBSE')} pattern · Class ${esc(meta.class || '')}</div>\n  <div class=\"title\">${esc(meta.title || meta.subject || 'Question paper')}${answerKey ? ' — Answer key &amp; marking scheme' : ''}</div>\n  <div>${esc(meta.subject || '')}${Array.isArray(meta.chapters) && meta.chapters.length ? ` · ${esc(meta.chapters.join(', '))}` : ''}</div>\n  <div class=\"meta\"><span>Time: ${esc(meta.time || '')}</span><span>Maximum marks: ${esc(meta.total_marks ?? '')}</span></div>\n</div>`);\n\n  if (!answerKey) {\n    parts.push('<div class=\"who\"><span>Name:</span><span>Roll no.:</span><span>Section:</span></div>');\n    const ins = Array.isArray(meta.general_instructions) ? meta.general_instructions : [];\n    if (ins.length) parts.push(`<div class=\"instructions\"><b>General instructions:</b><ol>${ins.map((i) => `<li>${text(i)}</li>`).join('')}</ol></div>`);\n  }\n\n  for (const section of sections) {\n    parts.push(`<div class=\"section\">${esc(section.name || '')}${section.title ? `<small>${esc(section.title)}</small>` : ''}</div>`);\n    for (const q of Array.isArray(section.questions) ? section.questions : []) {\n      const right = optionLetter(q);\n      let body = `<div>${text(q.text)}</div>`;\n      if (Array.isArray(q.options) && q.options.length) {\n        body += `<div class=\"opts\">${q.options.map((o, i) => `<div class=\"${answerKey && letters[i] === right ? 'right' : ''}\">(${letters[i]}) ${text(o)}</div>`).join('')}</div>`;\n      }\n      if (Array.isArray(q.sub_questions) && q.sub_questions.length) {\n        body += `<div class=\"sub\">${q.sub_questions.map((s) => `<div><b>(${esc(s.no || '')})</b> ${text(s.text)}${s.marks ? ` <b>[${esc(s.marks)}]</b>` : ''}${answerKey && s.solution ? `<div class=\"ans\">${text(s.solution)}</div>` : ''}</div>`).join('')}</div>`;\n      }\n      if (answerKey) {\n        const points = Array.isArray(q.marking_points) ? q.marking_points : [];\n        body += `<div class=\"ans\">${right ? `<b>Answer: (${right})</b> ` : ''}${q.solution ? text(q.solution) : ''}${points.length ? `<ul>${points.map((p) => `<li>${text(p)}</li>`).join('')}</ul>` : ''}</div>`;\n        const tags = [q.difficulty ? String(q.difficulty).toUpperCase() : '', where(q), q.from_book === false ? 'not from the uploaded books' : ''].filter(Boolean).join(' · ');\n        if (tags) body += `<div class=\"tagline\">${esc(tags)}</div>`;\n      }\n      parts.push(`<div class=\"q\"><div class=\"no\">${esc(q.no ?? '')}.</div><div class=\"body\">${body}</div><div class=\"marks\">[${esc(q.marks ?? '')}]</div></div>`);\n    }\n  }\n  parts.push('<div class=\"end\">— End of ' + (answerKey ? 'answer key' : 'question paper') + ' —</div></body></html>');\n  return parts.join('\\n');\n}\n\nfunction parseJson(raw) {\n  if (raw && typeof raw === 'object') return raw;\n  let s = String(raw ?? '').replace(/```(?:json)?/gi, '').trim();\n  const a = s.search(/[\\[{]/);\n  const b = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));\n  if (a < 0 || b <= a) return null;\n  s = s.slice(a, b + 1);\n  const attempts = [\n    (x) => x,\n    (x) => x.replace(/,(\\s*[}\\]])/g, '$1'),\n    (x) => x.replace(/[\\r\\n]+/g, ' ').replace(/\\\\(?![\\/u\"bfnrt\\\\])/g, '\\\\\\\\').replace(/,(\\s*[}\\]])/g, '$1'),\n  ];\n  for (const fix of attempts) {\n    try { return JSON.parse(fix(s)); } catch (e) { /* try the next repair */ }\n  }\n  return null;\n}\n\nconst ctxNode = $('Build textbook context').isExecuted ? $('Build textbook context').first().json : null;\nconst settings = $('Normalize settings').isExecuted ? $('Normalize settings').first().json.settings : null;\nconst input = $input.first().json;\nconst raw = input.output ?? (input.body && input.body.paper) ?? input.paper;\nconst fail = (error) => [{ json: { success: false, error, raw_output: typeof raw === 'string' ? raw.slice(0, 120000) : JSON.stringify(raw ?? '').slice(0, 120000) } }];\nconst paper = parseJson(raw);\nif (!paper || typeof paper !== 'object') return fail('Could not find a JSON object in the model output.');\nif (!paper.exam_meta) return fail(\"JSON parsed but 'exam_meta' is missing.\");\nif (!Array.isArray(paper.sections) || !paper.sections.length) return fail(\"JSON parsed but the 'sections' array is missing.\");\n\nconst byRef = new Map((ctxNode ? ctxNode.passages : []).map((p) => [p.ref, p]));\nlet no = 0;\nlet total = 0;\nlet count = 0;\nlet fromBook = 0;\nfor (const section of paper.sections) {\n  section.questions = (Array.isArray(section.questions) ? section.questions : []).filter((q) => q && q.text);\n  for (const q of section.questions) {\n    q.no = ++no;\n    count++;\n    q.marks = Number(q.marks) || 0;\n    total += q.marks;\n    const diff = String(q.difficulty || '').toLowerCase();\n    q.difficulty = ['easy', 'medium', 'hard'].includes(diff) ? diff : 'medium';\n    if (q.correct_option !== undefined && q.correct_option !== null && q.correct_option !== '') {\n      const c = String(q.correct_option).trim().replace(/[()]/g, '').toLowerCase();\n      q.correct_option = /^[a-j]$/.test(c) ? c : c.charAt(0);\n    }\n    if (!Array.isArray(q.marking_points)) q.marking_points = q.marking_points ? [String(q.marking_points)] : [];\n    if (ctxNode) {\n      const ref = q.source && (q.source.ref || q.source.passage);\n      const p = ref ? byRef.get(String(ref).toUpperCase().replace(/[[\\]\\s]/g, '')) : null;\n      if (p && q.from_book !== false) {\n        q.source = { ref: p.ref, page: p.page, doc_id: p.doc_id, title: p.title };\n        q.from_book = true;\n        if (!q.chapter && p.chapter) q.chapter = p.chapter;\n      } else {\n        q.source = null;\n        q.from_book = false;\n      }\n    }\n    if (q.from_book) fromBook++;\n  }\n}\nconst meta = paper.exam_meta;\nif (settings) {\n  meta.board = meta.board || settings.board;\n  meta.class = String(settings.class);\n  meta.subject = meta.subject || settings.subject;\n  meta.total_marks = settings.marks;\n  meta.time = meta.time || settings.time;\n  if (settings.title) meta.title = settings.title;\n  if (!Array.isArray(meta.chapters) || !meta.chapters.length) meta.chapters = settings.chapters.map((c) => `Ch ${c.no} ${c.name}`);\n}\nif (!meta.title) meta.title = `${meta.subject || 'Question'} paper`;\nconst stats = { marks_target: settings ? settings.marks : Number(meta.total_marks) || total, marks_total: total, questions: count, from_book: fromBook };\nconst base = `${meta.subject || 'Paper'}_Class${meta.class || ''}`.replace(/[^\\wऀ-ॿ-]+/g, '_');\nreturn [\n  { json: { success: true, kind: 'paper', filename: `${base}_QuestionPaper`, html: paperToHtml(paper, false), paper, stats } },\n  { json: { success: true, kind: 'key', filename: `${base}_AnswerKey`, html: paperToHtml(paper, true) } },\n];\n"
+      },
+      "id": "38a657df-700f-4c09-afdb-158a8596edec",
+      "name": "convert to html",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2960,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b17f43f9-3b1d-46fd-a7a9-0db3bb6afef8",
+              "leftValue": "={{ $json.success === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "114c4552-e9c0-48a6-ae0c-d105e003b037",
+      "name": "If1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3200,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Here is the BROKEN JSON:\n{{ $json.raw_output }}\nand the error:\n{{ $json.error }}\nPlease fix it and return valid JSON.",
+        "hasOutputParser": false,
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are a JSON syntax repair expert.\nYou get text that was supposed to be one JSON object (an exam paper) but has syntax errors, often around quotes in Hindi or maths text.\n\nYour task:\n1. Fix the JSON syntax errors.\n2. Do not change, drop or add any content, questions or answers.\n3. Make sure quotes inside strings are escaped, line breaks inside strings are written as \\n, and there are no trailing commas.\n4. Output only the valid JSON, no markdown.",
+          "maxIterations": 1,
+          "returnIntermediateSteps": false,
+          "enableStreaming": false
+        }
+      },
+      "id": "08935bc1-057a-4ec8-a472-3237a9abdf63",
+      "name": "json fixer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        3420,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-20b",
+        "options": {
+          "maxTokensToSample": 64000,
+          "temperature": 0.2
+        }
+      },
+      "id": "dcd08d18-97c7-43c2-adac-d1d01c876cd0",
+      "name": "Groq · gpt-oss-20b",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        3360,
+        420
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "lYba6NenJfA2hUy6",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function paperToHtml(paper, answerKey) {\n  const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n  const text = (v) => esc(v).replace(/\\n/g, '<br>');\n  const meta = paper.exam_meta || {};\n  const sections = Array.isArray(paper.sections) ? paper.sections : [];\n  const letters = 'abcdefghij';\n  const optionLetter = (q) => {\n    const c = String(q.correct_option ?? '').trim();\n    if (/^[A-Ja-j]$/.test(c)) return c.toLowerCase();\n    const idx = (q.options || []).findIndex((o) => String(o).trim() === c);\n    return idx >= 0 ? letters[idx] : '';\n  };\n  const where = (q) => [q.chapter, q.topic, q.source && q.source.page ? `p. ${q.source.page}` : '']\n    .filter(Boolean).join(' · ');\n\n  const parts = [];\n  parts.push(`<!doctype html><html lang=\"${/[ऀ-ॿ]/.test(JSON.stringify(paper)) ? 'hi' : 'en'}\"><head><meta charset=\"utf-8\">\n<title>${esc(meta.title || `${meta.subject || ''} paper`)}${answerKey ? ' — answer key' : ''}</title>\n<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;700&display=swap\">\n<style>\n  @page { size: A4; margin: 14mm 14mm 16mm; }\n  * { box-sizing: border-box; }\n  body { margin: 0; color: #000; font: 12pt/1.45 'Times New Roman', 'Noto Serif Devanagari', serif; }\n  .head { text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 12px; }\n  .board { font-size: 11pt; letter-spacing: .12em; text-transform: uppercase; }\n  .title { font-size: 18pt; font-weight: bold; margin: 4px 0; ${answerKey ? 'color: #b00020;' : ''} }\n  .meta { display: flex; justify-content: space-between; font-weight: bold; margin-top: 8px; font-size: 11.5pt; }\n  .who { display: flex; gap: 24px; margin: 10px 0 4px; font-size: 11pt; }\n  .who span { flex: 1; border-bottom: 1px solid #000; padding-bottom: 2px; }\n  .instructions { font-size: 10.5pt; margin: 8px 0 4px; }\n  .instructions ol { margin: 4px 0 0 18px; padding: 0; }\n  .section { text-align: center; font-weight: bold; margin: 18px 0 10px; padding: 3px 0; border-top: 1px solid #000; border-bottom: 1px solid #000; }\n  .section small { display: block; font-weight: normal; font-style: italic; font-size: 10.5pt; }\n  .q { display: flex; gap: 8px; margin-bottom: 11px; break-inside: avoid; }\n  .no { width: 30px; flex-shrink: 0; font-weight: bold; }\n  .body { flex-grow: 1; min-width: 0; text-align: justify; }\n  .marks { width: 34px; flex-shrink: 0; text-align: right; font-weight: bold; }\n  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; margin: 4px 0 0 4px; }\n  .right { font-weight: bold; text-decoration: underline; }\n  .sub { margin: 4px 0 0 12px; }\n  .sub div { margin-top: 3px; }\n  .ans { margin-top: 5px; padding: 6px 9px; border: 1px solid #555; background: #f4f4f4; font-size: 11pt; }\n  .ans ul { margin: 3px 0 0 16px; padding: 0; }\n  .tagline { font-size: 9pt; color: #444; margin-top: 3px; font-style: italic; }\n  .end { text-align: center; margin-top: 18px; font-weight: bold; }\n</style>\n<script>window.MathJax = { tex: { inlineMath: [['\\\\\\\\(', '\\\\\\\\)']] }, svg: { fontCache: 'global' } };</script>\n<script async src=\"https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js\"></script>\n</head><body>`);\n\n  parts.push(`<div class=\"head\">\n  <div class=\"board\">${esc(meta.board || 'CBSE')} pattern · Class ${esc(meta.class || '')}</div>\n  <div class=\"title\">${esc(meta.title || meta.subject || 'Question paper')}${answerKey ? ' — Answer key &amp; marking scheme' : ''}</div>\n  <div>${esc(meta.subject || '')}${Array.isArray(meta.chapters) && meta.chapters.length ? ` · ${esc(meta.chapters.join(', '))}` : ''}</div>\n  <div class=\"meta\"><span>Time: ${esc(meta.time || '')}</span><span>Maximum marks: ${esc(meta.total_marks ?? '')}</span></div>\n</div>`);\n\n  if (!answerKey) {\n    parts.push('<div class=\"who\"><span>Name:</span><span>Roll no.:</span><span>Section:</span></div>');\n    const ins = Array.isArray(meta.general_instructions) ? meta.general_instructions : [];\n    if (ins.length) parts.push(`<div class=\"instructions\"><b>General instructions:</b><ol>${ins.map((i) => `<li>${text(i)}</li>`).join('')}</ol></div>`);\n  }\n\n  for (const section of sections) {\n    parts.push(`<div class=\"section\">${esc(section.name || '')}${section.title ? `<small>${esc(section.title)}</small>` : ''}</div>`);\n    for (const q of Array.isArray(section.questions) ? section.questions : []) {\n      const right = optionLetter(q);\n      let body = `<div>${text(q.text)}</div>`;\n      if (Array.isArray(q.options) && q.options.length) {\n        body += `<div class=\"opts\">${q.options.map((o, i) => `<div class=\"${answerKey && letters[i] === right ? 'right' : ''}\">(${letters[i]}) ${text(o)}</div>`).join('')}</div>`;\n      }\n      if (Array.isArray(q.sub_questions) && q.sub_questions.length) {\n        body += `<div class=\"sub\">${q.sub_questions.map((s) => `<div><b>(${esc(s.no || '')})</b> ${text(s.text)}${s.marks ? ` <b>[${esc(s.marks)}]</b>` : ''}${answerKey && s.solution ? `<div class=\"ans\">${text(s.solution)}</div>` : ''}</div>`).join('')}</div>`;\n      }\n      if (answerKey) {\n        const points = Array.isArray(q.marking_points) ? q.marking_points : [];\n        body += `<div class=\"ans\">${right ? `<b>Answer: (${right})</b> ` : ''}${q.solution ? text(q.solution) : ''}${points.length ? `<ul>${points.map((p) => `<li>${text(p)}</li>`).join('')}</ul>` : ''}</div>`;\n        const tags = [q.difficulty ? String(q.difficulty).toUpperCase() : '', where(q), q.from_book === false ? 'not from the uploaded books' : ''].filter(Boolean).join(' · ');\n        if (tags) body += `<div class=\"tagline\">${esc(tags)}</div>`;\n      }\n      parts.push(`<div class=\"q\"><div class=\"no\">${esc(q.no ?? '')}.</div><div class=\"body\">${body}</div><div class=\"marks\">[${esc(q.marks ?? '')}]</div></div>`);\n    }\n  }\n  parts.push('<div class=\"end\">— End of ' + (answerKey ? 'answer key' : 'question paper') + ' —</div></body></html>');\n  return parts.join('\\n');\n}\n\nfunction parseJson(raw) {\n  if (raw && typeof raw === 'object') return raw;\n  let s = String(raw ?? '').replace(/```(?:json)?/gi, '').trim();\n  const a = s.search(/[\\[{]/);\n  const b = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));\n  if (a < 0 || b <= a) return null;\n  s = s.slice(a, b + 1);\n  const attempts = [\n    (x) => x,\n    (x) => x.replace(/,(\\s*[}\\]])/g, '$1'),\n    (x) => x.replace(/[\\r\\n]+/g, ' ').replace(/\\\\(?![\\/u\"bfnrt\\\\])/g, '\\\\\\\\').replace(/,(\\s*[}\\]])/g, '$1'),\n  ];\n  for (const fix of attempts) {\n    try { return JSON.parse(fix(s)); } catch (e) { /* try the next repair */ }\n  }\n  return null;\n}\n\nconst ctxNode = $('Build textbook context').isExecuted ? $('Build textbook context').first().json : null;\nconst settings = $('Normalize settings').isExecuted ? $('Normalize settings').first().json.settings : null;\nconst input = $input.first().json;\nconst raw = input.output ?? (input.body && input.body.paper) ?? input.paper;\nconst fail = (error) => [{ json: { success: false, error, raw_output: typeof raw === 'string' ? raw.slice(0, 120000) : JSON.stringify(raw ?? '').slice(0, 120000) } }];\nconst paper = parseJson(raw);\nif (!paper || typeof paper !== 'object') return fail('Could not find a JSON object in the model output.');\nif (!paper.exam_meta) return fail(\"JSON parsed but 'exam_meta' is missing.\");\nif (!Array.isArray(paper.sections) || !paper.sections.length) return fail(\"JSON parsed but the 'sections' array is missing.\");\n\nconst byRef = new Map((ctxNode ? ctxNode.passages : []).map((p) => [p.ref, p]));\nlet no = 0;\nlet total = 0;\nlet count = 0;\nlet fromBook = 0;\nfor (const section of paper.sections) {\n  section.questions = (Array.isArray(section.questions) ? section.questions : []).filter((q) => q && q.text);\n  for (const q of section.questions) {\n    q.no = ++no;\n    count++;\n    q.marks = Number(q.marks) || 0;\n    total += q.marks;\n    const diff = String(q.difficulty || '').toLowerCase();\n    q.difficulty = ['easy', 'medium', 'hard'].includes(diff) ? diff : 'medium';\n    if (q.correct_option !== undefined && q.correct_option !== null && q.correct_option !== '') {\n      const c = String(q.correct_option).trim().replace(/[()]/g, '').toLowerCase();\n      q.correct_option = /^[a-j]$/.test(c) ? c : c.charAt(0);\n    }\n    if (!Array.isArray(q.marking_points)) q.marking_points = q.marking_points ? [String(q.marking_points)] : [];\n    if (ctxNode) {\n      const ref = q.source && (q.source.ref || q.source.passage);\n      const p = ref ? byRef.get(String(ref).toUpperCase().replace(/[[\\]\\s]/g, '')) : null;\n      if (p && q.from_book !== false) {\n        q.source = { ref: p.ref, page: p.page, doc_id: p.doc_id, title: p.title };\n        q.from_book = true;\n        if (!q.chapter && p.chapter) q.chapter = p.chapter;\n      } else {\n        q.source = null;\n        q.from_book = false;\n      }\n    }\n    if (q.from_book) fromBook++;\n  }\n}\nconst meta = paper.exam_meta;\nif (settings) {\n  meta.board = meta.board || settings.board;\n  meta.class = String(settings.class);\n  meta.subject = meta.subject || settings.subject;\n  meta.total_marks = settings.marks;\n  meta.time = meta.time || settings.time;\n  if (settings.title) meta.title = settings.title;\n  if (!Array.isArray(meta.chapters) || !meta.chapters.length) meta.chapters = settings.chapters.map((c) => `Ch ${c.no} ${c.name}`);\n}\nif (!meta.title) meta.title = `${meta.subject || 'Question'} paper`;\nconst stats = { marks_target: settings ? settings.marks : Number(meta.total_marks) || total, marks_total: total, questions: count, from_book: fromBook };\nconst base = `${meta.subject || 'Paper'}_Class${meta.class || ''}`.replace(/[^\\wऀ-ॿ-]+/g, '_');\nreturn [\n  { json: { success: true, kind: 'paper', filename: `${base}_QuestionPaper`, html: paperToHtml(paper, false), paper, stats } },\n  { json: { success: true, kind: 'key', filename: `${base}_AnswerKey`, html: paperToHtml(paper, true) } },\n];\n"
+      },
+      "id": "51bd43c9-b537-495e-a0ca-5dce0b0556c3",
+      "name": "convert to html1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2c3041e2-2a1f-4ba0-aac2-2729a584418a",
+              "leftValue": "={{ $json.success === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "30552b3f-d421-4be5-a3ba-6728a5f0db9e",
+      "name": "Repaired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3960,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b964bb8f-8041-4f6a-ab51-61e60d5241c9",
+              "leftValue": "={{ $('Paper webhook').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e979eca6-031c-400e-a678-d927cf5ced58",
+      "name": "Check MCQs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4180,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const conv = $('convert to html1').isExecuted ? $('convert to html1') : $('convert to html');\nconst paper = conv.first().json.paper;\nconst mcqs = [];\nfor (const s of paper.sections) {\n  for (const q of s.questions || []) {\n    if (q.type === 'mcq' && Array.isArray(q.options) && q.options.length) {\n      mcqs.push({ no: q.no, text: q.text, options: q.options, correct_option: q.correct_option, chapter: q.chapter || null });\n    }\n  }\n}\nconst meta = paper.exam_meta || {};\nreturn [{ json: { count: mcqs.length, prompt: `Subject: ${meta.subject || ''}, Class ${meta.class || ''}\\n\\nMCQS:\\n${JSON.stringify(mcqs)}` } }];\n"
+      },
+      "id": "ee8821ae-7dc4-4e81-a8a7-2d286351aaff",
+      "name": "MCQ check prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "hasOutputParser": false,
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are a strict CBSE exam moderator. You check the multiple-choice questions of a question paper before it is printed.\n\nFor every MCQ, check that:\n1. exactly one option is correct for a Class 9-10 student who knows the NCERT content;\n2. the marked \"correct_option\" is that option;\n3. no other option is also defensible (synonyms, equivalent units, other substances, indicators, devices or processes that also fit the stem);\n4. the question is clear and factually right.\n\nOnly report questions that fail a check. For each one give a minimal fix that keeps the same concept and difficulty: you may rewrite the stem or replace options. Options are plain text without \"(a)\" prefixes.\n\nReturn ONLY JSON, no markdown:\n{\"issues\": [{\"no\": 5, \"problem\": \"Methyl orange also turns red in acid\", \"fix\": {\"text\": \"...\", \"options\": [\"...\", \"...\", \"...\", \"...\"], \"correct_option\": \"b\", \"solution\": \"...\"}}]}\nReturn {\"issues\": []} when every MCQ is fine.",
+          "maxIterations": 1,
+          "returnIntermediateSteps": false,
+          "enableStreaming": false
+        }
+      },
+      "id": "36009685-e97e-42cc-a938-6c56c7e69387",
+      "name": "MCQ checker",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        4620,
+        -200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "maxOutputTokens": 8192,
+          "temperature": 0.1
+        }
+      },
+      "id": "027e3dcc-e7a5-4a5f-a84a-0411254ca772",
+      "name": "Gemini · checker",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        4560,
+        40
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "QYSFeFOQ1HttzI6e",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function paperToHtml(paper, answerKey) {\n  const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n  const text = (v) => esc(v).replace(/\\n/g, '<br>');\n  const meta = paper.exam_meta || {};\n  const sections = Array.isArray(paper.sections) ? paper.sections : [];\n  const letters = 'abcdefghij';\n  const optionLetter = (q) => {\n    const c = String(q.correct_option ?? '').trim();\n    if (/^[A-Ja-j]$/.test(c)) return c.toLowerCase();\n    const idx = (q.options || []).findIndex((o) => String(o).trim() === c);\n    return idx >= 0 ? letters[idx] : '';\n  };\n  const where = (q) => [q.chapter, q.topic, q.source && q.source.page ? `p. ${q.source.page}` : '']\n    .filter(Boolean).join(' · ');\n\n  const parts = [];\n  parts.push(`<!doctype html><html lang=\"${/[ऀ-ॿ]/.test(JSON.stringify(paper)) ? 'hi' : 'en'}\"><head><meta charset=\"utf-8\">\n<title>${esc(meta.title || `${meta.subject || ''} paper`)}${answerKey ? ' — answer key' : ''}</title>\n<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Noto+Serif+Devanagari:wght@400;700&display=swap\">\n<style>\n  @page { size: A4; margin: 14mm 14mm 16mm; }\n  * { box-sizing: border-box; }\n  body { margin: 0; color: #000; font: 12pt/1.45 'Times New Roman', 'Noto Serif Devanagari', serif; }\n  .head { text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 12px; }\n  .board { font-size: 11pt; letter-spacing: .12em; text-transform: uppercase; }\n  .title { font-size: 18pt; font-weight: bold; margin: 4px 0; ${answerKey ? 'color: #b00020;' : ''} }\n  .meta { display: flex; justify-content: space-between; font-weight: bold; margin-top: 8px; font-size: 11.5pt; }\n  .who { display: flex; gap: 24px; margin: 10px 0 4px; font-size: 11pt; }\n  .who span { flex: 1; border-bottom: 1px solid #000; padding-bottom: 2px; }\n  .instructions { font-size: 10.5pt; margin: 8px 0 4px; }\n  .instructions ol { margin: 4px 0 0 18px; padding: 0; }\n  .section { text-align: center; font-weight: bold; margin: 18px 0 10px; padding: 3px 0; border-top: 1px solid #000; border-bottom: 1px solid #000; }\n  .section small { display: block; font-weight: normal; font-style: italic; font-size: 10.5pt; }\n  .q { display: flex; gap: 8px; margin-bottom: 11px; break-inside: avoid; }\n  .no { width: 30px; flex-shrink: 0; font-weight: bold; }\n  .body { flex-grow: 1; min-width: 0; text-align: justify; }\n  .marks { width: 34px; flex-shrink: 0; text-align: right; font-weight: bold; }\n  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; margin: 4px 0 0 4px; }\n  .right { font-weight: bold; text-decoration: underline; }\n  .sub { margin: 4px 0 0 12px; }\n  .sub div { margin-top: 3px; }\n  .ans { margin-top: 5px; padding: 6px 9px; border: 1px solid #555; background: #f4f4f4; font-size: 11pt; }\n  .ans ul { margin: 3px 0 0 16px; padding: 0; }\n  .tagline { font-size: 9pt; color: #444; margin-top: 3px; font-style: italic; }\n  .end { text-align: center; margin-top: 18px; font-weight: bold; }\n</style>\n<script>window.MathJax = { tex: { inlineMath: [['\\\\\\\\(', '\\\\\\\\)']] }, svg: { fontCache: 'global' } };</script>\n<script async src=\"https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js\"></script>\n</head><body>`);\n\n  parts.push(`<div class=\"head\">\n  <div class=\"board\">${esc(meta.board || 'CBSE')} pattern · Class ${esc(meta.class || '')}</div>\n  <div class=\"title\">${esc(meta.title || meta.subject || 'Question paper')}${answerKey ? ' — Answer key &amp; marking scheme' : ''}</div>\n  <div>${esc(meta.subject || '')}${Array.isArray(meta.chapters) && meta.chapters.length ? ` · ${esc(meta.chapters.join(', '))}` : ''}</div>\n  <div class=\"meta\"><span>Time: ${esc(meta.time || '')}</span><span>Maximum marks: ${esc(meta.total_marks ?? '')}</span></div>\n</div>`);\n\n  if (!answerKey) {\n    parts.push('<div class=\"who\"><span>Name:</span><span>Roll no.:</span><span>Section:</span></div>');\n    const ins = Array.isArray(meta.general_instructions) ? meta.general_instructions : [];\n    if (ins.length) parts.push(`<div class=\"instructions\"><b>General instructions:</b><ol>${ins.map((i) => `<li>${text(i)}</li>`).join('')}</ol></div>`);\n  }\n\n  for (const section of sections) {\n    parts.push(`<div class=\"section\">${esc(section.name || '')}${section.title ? `<small>${esc(section.title)}</small>` : ''}</div>`);\n    for (const q of Array.isArray(section.questions) ? section.questions : []) {\n      const right = optionLetter(q);\n      let body = `<div>${text(q.text)}</div>`;\n      if (Array.isArray(q.options) && q.options.length) {\n        body += `<div class=\"opts\">${q.options.map((o, i) => `<div class=\"${answerKey && letters[i] === right ? 'right' : ''}\">(${letters[i]}) ${text(o)}</div>`).join('')}</div>`;\n      }\n      if (Array.isArray(q.sub_questions) && q.sub_questions.length) {\n        body += `<div class=\"sub\">${q.sub_questions.map((s) => `<div><b>(${esc(s.no || '')})</b> ${text(s.text)}${s.marks ? ` <b>[${esc(s.marks)}]</b>` : ''}${answerKey && s.solution ? `<div class=\"ans\">${text(s.solution)}</div>` : ''}</div>`).join('')}</div>`;\n      }\n      if (answerKey) {\n        const points = Array.isArray(q.marking_points) ? q.marking_points : [];\n        body += `<div class=\"ans\">${right ? `<b>Answer: (${right})</b> ` : ''}${q.solution ? text(q.solution) : ''}${points.length ? `<ul>${points.map((p) => `<li>${text(p)}</li>`).join('')}</ul>` : ''}</div>`;\n        const tags = [q.difficulty ? String(q.difficulty).toUpperCase() : '', where(q), q.from_book === false ? 'not from the uploaded books' : ''].filter(Boolean).join(' · ');\n        if (tags) body += `<div class=\"tagline\">${esc(tags)}</div>`;\n      }\n      parts.push(`<div class=\"q\"><div class=\"no\">${esc(q.no ?? '')}.</div><div class=\"body\">${body}</div><div class=\"marks\">[${esc(q.marks ?? '')}]</div></div>`);\n    }\n  }\n  parts.push('<div class=\"end\">— End of ' + (answerKey ? 'answer key' : 'question paper') + ' —</div></body></html>');\n  return parts.join('\\n');\n}\n\nfunction parseJson(raw) {\n  if (raw && typeof raw === 'object') return raw;\n  let s = String(raw ?? '').replace(/```(?:json)?/gi, '').trim();\n  const a = s.search(/[\\[{]/);\n  const b = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));\n  if (a < 0 || b <= a) return null;\n  s = s.slice(a, b + 1);\n  const attempts = [\n    (x) => x,\n    (x) => x.replace(/,(\\s*[}\\]])/g, '$1'),\n    (x) => x.replace(/[\\r\\n]+/g, ' ').replace(/\\\\(?![\\/u\"bfnrt\\\\])/g, '\\\\\\\\').replace(/,(\\s*[}\\]])/g, '$1'),\n  ];\n  for (const fix of attempts) {\n    try { return JSON.parse(fix(s)); } catch (e) { /* try the next repair */ }\n  }\n  return null;\n}\n\n// Second-model check: apply the moderator's minimal fixes, then rebuild both HTML documents.\nconst conv = $('convert to html1').isExecuted ? $('convert to html1') : $('convert to html');\nconst items = conv.all().map((i) => i.json);\nconst paper = items[0].paper;\nconst stats = { ...items[0].stats, mcq_checked: 0, mcq_fixed: 0 };\nif ($('MCQ checker').isExecuted) {\n  stats.mcq_checked = $('MCQ check prompt').first().json.count;\n  const out = parseJson($('MCQ checker').first().json.output) || {};\n  const all = paper.sections.flatMap((s) => s.questions || []);\n  for (const issue of Array.isArray(out.issues) ? out.issues : []) {\n    const q = all.find((x) => x.no === Number(issue.no) && x.type === 'mcq');\n    const f = issue.fix || {};\n    const letter = String(f.correct_option || '').trim().replace(/[()]/g, '').toLowerCase();\n    if (!q || !Array.isArray(f.options) || f.options.length !== 4 || !/^[a-d]$/.test(letter)) continue;\n    if (f.text) q.text = String(f.text);\n    q.options = f.options.map((o) => String(o).replace(/^\\s*\\(?[a-dA-D][).]\\s+/, ''));\n    q.correct_option = letter;\n    if (f.solution) q.solution = String(f.solution);\n    q.marking_points = [`(${letter}) ${q.options['abcd'.indexOf(letter)]} (1)`];\n    q.checked_fix = String(issue.problem || 'fixed by the checker').slice(0, 200);\n    stats.mcq_fixed++;\n  }\n}\nreturn [\n  { json: { ...items[0], paper, stats, html: paperToHtml(paper, false) } },\n  { json: { ...items[1], html: paperToHtml(paper, true) } },\n];\n"
+      },
+      "id": "f1a6e14e-3249-4ff7-a55b-584de15c5405",
+      "name": "Apply MCQ fixes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4940,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ok: false, error: 'The model returned a paper that could not be read, even after repair. Please try again.', detail: String($input.first().json.error || '').slice(0, 200) } }];\n"
+      },
+      "id": "eba96cea-074c-470b-abe0-9175de7eac7f",
+      "name": "Failed response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "2b87b653-53e7-46a4-a933-7ad3ac7631f3",
+      "name": "Respond · failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        4400,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "convert",
+        "htmlSource": "field",
+        "htmlFieldName": "html",
+        "filename": "={{ $json.filename }}.pdf",
+        "format": "A4",
+        "orientation": "portrait",
+        "margin": 12,
+        "printBackground": true
+      },
+      "id": "13cb007e-9dae-4f45-ab5b-8b3d1a440bfb",
+      "name": "HTML to PDF",
+      "type": "n8n-nodes-html-to-pdf-free.htmlToPdf",
+      "typeVersion": 1,
+      "position": [
+        5160,
+        -20
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "data",
+        "destinationKey": "base64",
+        "options": {}
+      },
+      "id": "a3cdc4f8-7a37-4fa2-a5ae-c10bc5983b1e",
+      "name": "PDF → base64",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        5380,
+        -20
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const convItems = $('Apply MCQ fixes').all();\nconst first = convItems[0].json;\nconst pdfs = $input.all();\nconst file = (i) => (pdfs[i] && pdfs[i].json && pdfs[i].json.base64 && convItems[i]\n  ? { filename: `${convItems[i].json.filename}.pdf`, base64: pdfs[i].json.base64 } : null);\nconst files = { paper: file(0), key: file(1) };\nconst pdfOk = Boolean(files.paper && files.key);\nconst settingsNode = $('Normalize settings').isExecuted ? $('Normalize settings').first().json : null;\nconst ctx = $('Build textbook context').isExecuted ? $('Build textbook context').first().json : null;\nconst pattern = $('Pattern notes').isExecuted ? $('Pattern notes').first().json : null;\nconst research = settingsNode ? settingsNode.settings.options.research_online : false;\nconst warnings = [];\nif (!pdfOk) warnings.push(`The PDF builder did not run, so use Print to save the paper as PDF. ${String((pdfs[0] && pdfs[0].json && pdfs[0].json.error) || '').slice(0, 160)}`.trim());\nif (ctx && !ctx.stats.passages) warnings.push('No matching chapter PDFs were found in your library, so the questions were written from general NCERT knowledge.');\nreturn [{\n  json: {\n    ok: true,\n    paper: first.paper,\n    files: pdfOk ? files : null,\n    html: pdfOk ? null : { paper: convItems[0].json.html, key: convItems[1] ? convItems[1].json.html : null },\n    stats: {\n      ...first.stats,\n      passages: ctx ? ctx.stats.passages : 0,\n      docs: ctx ? ctx.stats.docs : [],\n      pattern_source: pattern && pattern.pattern_source\n        ? `official sample paper (${pattern.pattern_source})`\n        : (research ? 'internal CBSE pattern (the online check found nothing usable)' : 'internal CBSE pattern'),\n      repaired: $('convert to html1').isExecuted,\n      model: 'gpt-oss-120b on Groq',\n      ms: settingsNode ? Date.now() - settingsNode.started : null,\n    },\n    warnings,\n  },\n}];\n"
+      },
+      "id": "4d83b0c6-2f32-4651-a55e-a0716ccdbfa8",
+      "name": "Package response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5600,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "59858ab6-7c1e-4ab0-ab5c-a5d0f250c150",
+      "name": "Respond · paper",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        5820,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pariksha/render",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e2ddad7a-d28c-409f-a7d1-1617b6de48d1",
+      "name": "Render webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        2620,
+        -420
+      ],
+      "webhookId": "56c0bf64-4987-4ea2-a02b-99291b17b858"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pariksha/regenerate",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "1029396e-eeab-4ff0-a248-79a76fb92fe1",
+      "name": "Regenerate webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -420,
+        640
+      ],
+      "webhookId": "669bf578-b0f1-456f-a49a-5919014897e3"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst s = b.settings || {};\nconst q = b.question || {};\nconst sec = b.section || {};\nconst cls = Number(s.class) === 9 ? 9 : 10;\nconst subject = String(s.subject || 'Science').slice(0, 40);\nconst chapter = String(q.chapter || '').slice(0, 80);\nconst query = `Class ${cls} ${subject} ${chapter} ${q.topic || ''} ${String(q.text || '').slice(0, 160)}`.replace(/\\s+/g, ' ').trim();\nreturn [{\n  json: {\n    settings: { class: cls, subject, language: s.language === 'Hindi' ? 'Hindi' : 'English' },\n    question: { type: String(q.type || 'short'), text: String(q.text || '').slice(0, 1500), marks: Number(q.marks) || 1, difficulty: String(q.difficulty || 'medium'), chapter, topic: String(q.topic || '').slice(0, 80) },\n    section: { name: String(sec.name || '').slice(0, 40), title: String(sec.title || '').slice(0, 100) },\n    avoid: (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 60).map((x) => String(x).slice(0, 140)),\n    query,\n    started: Date.now(),\n  },\n}];\n"
+      },
+      "id": "c17279f7-64e3-4b10-aa72-64be606c0216",
+      "name": "Regenerate request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "load",
+        "memoryKey": {
+          "__rl": true,
+          "value": "pariksha_textbooks",
+          "mode": "id"
+        },
+        "prompt": "={{ $json.query }}",
+        "topK": 8,
+        "includeDocumentMetadata": true
+      },
+      "id": "30f475ab-6178-44e9-ab4c-c265f7c1c21e",
+      "name": "Find passages (regenerate)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        60,
+        640
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9\\u0900-\\u097f]+/g, ' ').trim();\n\nconst r = $('Regenerate request').first().json;\nconst seen = new Set();\nconst passages = [];\nfor (const item of $input.all()) {\n  const d = item.json.document;\n  if (!d || !d.pageContent) continue;\n  const m = d.metadata || {};\n  if (m.doc_id === '__empty__') continue;\n  if (m.subject && norm(m.subject) !== norm(r.settings.subject)) continue;\n  if (m.class && Number(m.class) !== r.settings.class) continue;\n  const k = `${m.doc_id}|${m.page}`;\n  if (seen.has(k) || passages.length >= 5) continue;\n  seen.add(k);\n  passages.push({ ref: `P${passages.length + 1}`, doc_id: m.doc_id, title: m.title || '', chapter: [m.chapter_no ? `Ch ${m.chapter_no}` : '', m.chapter_name || ''].filter(Boolean).join(' '), page: Number(m.page) || null, text: d.pageContent.replace(/\\s+/g, ' ').trim() });\n}\nconst q = r.question;\nconst context = passages.map((p) => `[${p.ref}] ${p.chapter || p.title} · page ${p.page ?? '?'}\\n${p.text}`).join('\\n\\n');\nconst prompt = [\n  `CLASS: ${r.settings.class}`,\n  `SUBJECT: ${r.settings.subject}`,\n  `LANGUAGE: ${r.settings.language}`,\n  `SECTION: ${r.section.name}${r.section.title ? ` — ${r.section.title}` : ''}`,\n  `REPLACE THIS QUESTION (type ${q.type}, ${q.marks} marks, ${q.difficulty}${q.chapter ? `, ${q.chapter}` : ''}${q.topic ? `, topic ${q.topic}` : ''}):\\n${q.text}`,\n  r.avoid.length ? `AVOID (already in the paper):\\n- ${r.avoid.join('\\n- ')}` : '',\n  context ? `TEXTBOOK PASSAGES:\\n${context}` : 'TEXTBOOK PASSAGES: none found. Write from standard NCERT knowledge with \"from_book\": false.',\n].filter(Boolean).join('\\n\\n');\nreturn [{ json: { prompt, passages: passages.map(({ text, ...p }) => p) } }];\n"
+      },
+      "id": "2ce7101c-45ca-4a3f-a688-b73f17ae29f9",
+      "name": "Regenerate context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "hasOutputParser": false,
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You write one replacement question for a CBSE Class 9-10 question paper, from the textbook passages you are given.\n\nRules:\n- Keep the same question type, marks, difficulty and section as the question being replaced, and test a different idea from the same chapter.\n- Do not repeat the question being replaced or any question in the AVOID list.\n- Use the TEXTBOOK PASSAGES: set \"from_book\": true and \"source\": {\"ref\": \"P1\", \"page\": 12} for the passage used. If they do not help, write from standard NCERT knowledge with \"from_book\": false and \"source\": null. Never invent page numbers.\n- Include the full answer key: \"solution\" and \"marking_points\" adding up to the marks; MCQs and assertion-reason have \"correct_option\" \"a\" to \"d\"; case-based questions have \"sub_questions\" with marks and solutions.\n- Plain Unicode notation (x², √2, Ω, H₂SO₄). Hindi questions in Devanagari.\n\nReturn ONLY the question as JSON, no markdown:\n{\"type\": \"mcq\", \"text\": \"...\", \"options\": [\"...\", \"...\", \"...\", \"...\"], \"correct_option\": \"a\", \"marks\": 1, \"difficulty\": \"medium\", \"chapter\": \"Ch 11 Electricity\", \"topic\": \"...\", \"from_book\": true, \"source\": {\"ref\": \"P1\", \"page\": 172}, \"solution\": \"...\", \"marking_points\": [\"... (1)\"]}",
+          "maxIterations": 1,
+          "returnIntermediateSteps": false,
+          "enableStreaming": false
+        }
+      },
+      "id": "6ed5fd92-6c5a-4a35-a525-f9834554845c",
+      "name": "Write one question",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        540,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "maxTokensToSample": 8192,
+          "temperature": 0.7
+        }
+      },
+      "id": "22cd52ac-9bfa-475f-ad42-bd34fd18e01a",
+      "name": "Groq · gpt-oss-120b (short)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        480,
+        880
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "lYba6NenJfA2hUy6",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function parseJson(raw) {\n  if (raw && typeof raw === 'object') return raw;\n  let s = String(raw ?? '').replace(/```(?:json)?/gi, '').trim();\n  const a = s.search(/[\\[{]/);\n  const b = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));\n  if (a < 0 || b <= a) return null;\n  s = s.slice(a, b + 1);\n  const attempts = [\n    (x) => x,\n    (x) => x.replace(/,(\\s*[}\\]])/g, '$1'),\n    (x) => x.replace(/[\\r\\n]+/g, ' ').replace(/\\\\(?![\\/u\"bfnrt\\\\])/g, '\\\\\\\\').replace(/,(\\s*[}\\]])/g, '$1'),\n  ];\n  for (const fix of attempts) {\n    try { return JSON.parse(fix(s)); } catch (e) { /* try the next repair */ }\n  }\n  return null;\n}\n\nconst r = $('Regenerate request').first().json;\nconst ctx = $('Regenerate context').first().json;\nconst q = parseJson($input.first().json.output);\nif (!q || !q.text) return [{ json: { ok: false, error: 'The model did not return a usable question. Try again.' } }];\nq.type = q.type || r.question.type;\nq.marks = r.question.marks;\nconst diff = String(q.difficulty || r.question.difficulty).toLowerCase();\nq.difficulty = ['easy', 'medium', 'hard'].includes(diff) ? diff : 'medium';\nif (q.correct_option) {\n  const c = String(q.correct_option).trim().replace(/[()]/g, '').toLowerCase();\n  q.correct_option = /^[a-j]$/.test(c) ? c : c.charAt(0);\n}\nif (!Array.isArray(q.marking_points)) q.marking_points = q.marking_points ? [String(q.marking_points)] : [];\nconst ref = q.source && q.source.ref ? String(q.source.ref).toUpperCase().replace(/[[\\]\\s]/g, '') : null;\nconst p = ref ? ctx.passages.find((x) => x.ref === ref) : null;\nif (p && q.from_book !== false) {\n  q.source = { ref: p.ref, page: p.page, doc_id: p.doc_id, title: p.title };\n  q.from_book = true;\n  q.chapter = q.chapter || p.chapter;\n} else {\n  q.source = null;\n  q.from_book = false;\n}\nq.chapter = q.chapter || r.question.chapter;\nreturn [{ json: { ok: true, question: q, ms: Date.now() - r.started } }];\n"
+      },
+      "id": "d395dc70-7ae6-4202-a03e-aef77036b1e7",
+      "name": "Parse question",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        860,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "92ba6700-35c4-4d43-a081-22a112d403fb",
+      "name": "Respond · question",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1100,
+        640
+      ]
+    }
+  ],
+  "connections": {
+    "Paper webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize settings": {
+      "main": [
+        [
+          {
+            "node": "Settings valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings valid?": {
+      "main": [
+        [
+          {
+            "node": "Chapter queries",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bad request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bad request": {
+      "main": [
+        [
+          {
+            "node": "Respond · bad request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chapter queries": {
+      "main": [
+        [
+          {
+            "node": "Find textbook passages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find textbook passages": {
+      "main": [
+        [
+          {
+            "node": "Build textbook context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build textbook context": {
+      "main": [
+        [
+          {
+            "node": "Research pattern online?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Find textbook passages",
+            "type": "ai_embedding",
+            "index": 0
+          },
+          {
+            "node": "Find passages (regenerate)",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research pattern online?": {
+      "main": [
+        [
+          {
+            "node": "search syllabus",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Assemble prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search syllabus": {
+      "main": [
+        [
+          {
+            "node": "Pick best source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick best source": {
+      "main": [
+        [
+          {
+            "node": "Has source?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has source?": {
+      "main": [
+        [
+          {
+            "node": "text extractor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Assemble prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "text extractor": {
+      "main": [
+        [
+          {
+            "node": "Pattern notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pattern notes": {
+      "main": [
+        [
+          {
+            "node": "Assemble prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble prompt": {
+      "main": [
+        [
+          {
+            "node": "Paper generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paper generator": {
+      "main": [
+        [
+          {
+            "node": "convert to html",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "convert to html": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq · gpt-oss-120b": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Paper generator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini · fallback": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Paper generator",
+            "type": "ai_languageModel",
+            "index": 1
+          },
+          {
+            "node": "json fixer",
+            "type": "ai_languageModel",
+            "index": 1
+          },
+          {
+            "node": "Write one question",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Check MCQs?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "json fixer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq · gpt-oss-20b": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "json fixer",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "MCQ checker",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "json fixer": {
+      "main": [
+        [
+          {
+            "node": "convert to html1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "convert to html1": {
+      "main": [
+        [
+          {
+            "node": "Repaired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Repaired?": {
+      "main": [
+        [
+          {
+            "node": "Check MCQs?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failed response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed response": {
+      "main": [
+        [
+          {
+            "node": "Respond · failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check MCQs?": {
+      "main": [
+        [
+          {
+            "node": "MCQ check prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Apply MCQ fixes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCQ check prompt": {
+      "main": [
+        [
+          {
+            "node": "MCQ checker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCQ checker": {
+      "main": [
+        [
+          {
+            "node": "Apply MCQ fixes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini · checker": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "MCQ checker",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply MCQ fixes": {
+      "main": [
+        [
+          {
+            "node": "HTML to PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML to PDF": {
+      "main": [
+        [
+          {
+            "node": "PDF → base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF → base64": {
+      "main": [
+        [
+          {
+            "node": "Package response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Package response": {
+      "main": [
+        [
+          {
+            "node": "Respond · paper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render webhook": {
+      "main": [
+        [
+          {
+            "node": "convert to html",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Regenerate webhook": {
+      "main": [
+        [
+          {
+            "node": "Regenerate request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Regenerate request": {
+      "main": [
+        [
+          {
+            "node": "Find passages (regenerate)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find passages (regenerate)": {
+      "main": [
+        [
+          {
+            "node": "Regenerate context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Regenerate context": {
+      "main": [
+        [
+          {
+            "node": "Write one question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write one question": {
+      "main": [
+        [
+          {
+            "node": "Parse question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse question": {
+      "main": [
+        [
+          {
+            "node": "Respond · question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq · gpt-oss-120b (short)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Write one question",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "description": "Question paper + answer key from the website: textbook RAG, optional board-pattern research, Groq paper generator, JSON repair, HTML → PDF."
+  },
+  "tags": []
+}

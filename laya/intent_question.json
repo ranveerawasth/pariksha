@@ -1,0 +1,13 @@
+{
+  "intent": {
+    "type": "choice",
+    "instructions": "What does the user want Pariksha, a CBSE Class 9-10 exam paper and study assistant, to do?",
+    "criteria": {
+      "paper_request": "create a question paper, test, exam, sample paper or worksheet with marks and an answer key",
+      "practice_quiz": "quiz me, give me practice questions or MCQs to solve myself right now",
+      "doubt": "explain, define, compare or solve a concept or question from a school subject",
+      "greeting_help": "hello, thanks, who are you, what can you do, how to use this",
+      "out_of_scope": "anything unrelated to school subjects, exams or studying"
+    }
+  }
+}
